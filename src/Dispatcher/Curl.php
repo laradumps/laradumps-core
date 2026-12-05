@@ -2,19 +2,34 @@
 
 namespace LaraDumps\LaraDumpsCore\Dispatcher;
 
-use LaraDumps\LaraDumpsCore\Actions\Config;
+use LaraDumps\LaraDumpsCore\Actions\{Config, Envelope};
 use LaraDumps\LaraDumpsCore\Payloads\Payload;
-use Ramsey\Uuid\Uuid;
 
 class Curl implements PayloadSenderInterface
 {
     private const DEFAULT_HOST       = '127.0.0.1';
     private const DEFAULT_PORT       = '9191';
-    private const RESOURCE           = '/api/dumps';
+    private const RESOURCE           = '/v5/ingest';
     private const TIMEOUT            = 1;
     private const CONNECT_TIMEOUT_MS = 100;
 
+    /** After no host answered, skip sending for this long so a closed app never costs a timeout per dump. */
+    private const RETRY_SECONDS = 5;
+
+    public const DEFAULT_TOKEN = '123456';
+
     private static bool $ignorePrimary = false;
+
+    private static int $downUntil = 0;
+
+    /** The app answered 404 on /v5/ingest: it predates contract v5 and is told once per contract version, across requests. */
+    private static bool $outdatedApp = false;
+
+    /** Whether the last dispatch got a 404, the answer of an app without /v5/ingest. */
+    protected bool $notFound = false;
+
+    /** Whether the last dispatch failed at the transport level (refused, timeout, DNS), not on the answer. */
+    protected bool $unreachable = false;
 
     private ?string $primaryUrl = null;
 
@@ -27,24 +42,91 @@ class Curl implements PayloadSenderInterface
 
     public function handle(array|Payload $payload): bool
     {
-        /** @var string $jsonPayload */
-        $jsonPayload = json_encode($payload);
-
-        if (!self::$ignorePrimary) {
-            if ($this->dispatch($this->getPrimaryUrl(), $jsonPayload)) {
-                return true;
-            }
-        }
-
-        $success = $this->dispatch($this->getSecondaryUrl(), $jsonPayload);
-
-        if ($success && !self::$ignorePrimary) {
-            self::$ignorePrimary = true;
-        }
-
-        return $success;
+        return $this->handleMany([$payload instanceof Payload ? $payload->toArray() : $payload]);
     }
 
+    /**
+     * One v5 frame for all payloads.
+     *
+     * @param list<array<mixed>> $payloads
+     */
+    public function handleMany(array $payloads): bool
+    {
+        if (self::$downUntil > time() || $payloads === [] || Config::offInTests()) {
+            return false;
+        }
+
+        $json = json_encode(Envelope::frame($payloads), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+
+        if (!is_string($json)) {
+            return false;
+        }
+
+        return $this->post($json);
+    }
+
+    private function post(string $json): bool
+    {
+        $primaryUnreachable = true;
+
+        if (!self::$ignorePrimary) {
+            if ($this->dispatch($this->getPrimaryUrl(), $json)) {
+                return true;
+            }
+
+            $primaryUnreachable = $this->unreachable;
+            $this->warnOutdatedApp();
+        }
+
+        if ($this->dispatch($this->getSecondaryUrl(), $json)) {
+            self::$ignorePrimary = true;
+
+            return true;
+        }
+
+        $this->warnOutdatedApp();
+
+        if ($primaryUnreachable && $this->unreachable) {
+            self::$downUntil = time() + self::RETRY_SECONDS;
+        }
+
+        return false;
+    }
+
+    /** @api */
+    public static function reset(): void
+    {
+        self::$ignorePrimary = false;
+        self::$downUntil     = 0;
+        self::$outdatedApp   = false;
+
+        if (is_file(self::outdatedFlag())) {
+            unlink(self::outdatedFlag());
+        }
+    }
+
+    private static function outdatedFlag(): string
+    {
+        return sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'laradumps-outdated-app-v' . Envelope::VERSION;
+    }
+
+    private function warnOutdatedApp(): void
+    {
+        if (self::$outdatedApp || !$this->notFound) {
+            return;
+        }
+
+        self::$outdatedApp = true;
+
+        if (is_file(self::outdatedFlag())) {
+            return;
+        }
+
+        @touch(self::outdatedFlag());
+        error_log('LaraDumps: the desktop app is older than this package (no /v5/ingest). Update the app to see dumps.');
+    }
+
+    /** @param non-empty-string $url */
     public function dispatch(string $url, string $payloadString): bool
     {
         $ch = curl_init();
@@ -54,33 +136,69 @@ class Curl implements PayloadSenderInterface
             CURLOPT_POST              => true,
             CURLOPT_POSTFIELDS        => $payloadString,
             CURLOPT_RETURNTRANSFER    => true,
-            CURLOPT_HTTPHEADER        => ['Content-Type: application/json'],
+            CURLOPT_HTTPHEADER        => $this->headers(),
             CURLOPT_TIMEOUT           => self::TIMEOUT,
             CURLOPT_CONNECTTIMEOUT_MS => self::CONNECT_TIMEOUT_MS,
         ]);
 
-        /** @var string $response */
+        /** @var string|false $response */
         $response = curl_exec($ch);
 
-        if (!$response) {
+        $this->unreachable = curl_errno($ch) !== 0;
+        $this->notFound    = curl_getinfo($ch, CURLINFO_RESPONSE_CODE) === 404;
+
+        if ($response === false || $response === '') {
             return false;
         }
 
         /** @var object $result */
         $result = json_decode($response);
 
-        return isset($result->id) && Uuid::isValid($result->id);
+        // `accepted` also comes on a 422: the app is up, only that item was rejected.
+        return isset($result->accepted);
     }
 
+    /**
+     * The app asks for its token from anything that is not a local page on its own machine (Docker, VM, another host).
+     *
+     * @return list<string>
+     */
+    protected function headers(): array
+    {
+        $token = Config::get('app.token');
+
+        $token = is_string($token) || is_int($token) ? (string) $token : '';
+
+        return ['Content-Type: application/json', 'X-LaraDumps-Token: ' . ($token !== '' ? $token : self::DEFAULT_TOKEN)];
+    }
+
+    /** @return non-empty-string */
     private function getPrimaryUrl(): string
     {
-        return $this->primaryUrl ??= Config::get('app.primary_host', self::DEFAULT_HOST) . ':' .
-            Config::get('app.port', self::DEFAULT_PORT) . self::RESOURCE;
+        if ($this->primaryUrl !== null) {
+            return $this->primaryUrl . self::RESOURCE;
+        }
+
+        $host = Config::get('app.host', self::DEFAULT_HOST);
+        $port = Config::get('app.port', self::DEFAULT_PORT);
+
+        $this->primaryUrl = (is_string($host) ? $host : self::DEFAULT_HOST) . ':' . (is_string($port) || is_int($port) ? (string) $port : self::DEFAULT_PORT);
+
+        return $this->primaryUrl . self::RESOURCE;
     }
 
+    /** @return non-empty-string */
     private function getSecondaryUrl(): string
     {
-        return $this->secondaryUrl ??= Config::get('app.secondary_host') . ':' .
-            Config::get('app.port') . self::RESOURCE;
+        if ($this->secondaryUrl !== null) {
+            return $this->secondaryUrl . self::RESOURCE;
+        }
+
+        $host = Config::get('app.fallback_host');
+        $port = Config::get('app.port');
+
+        $this->secondaryUrl = (is_string($host) ? $host : '') . ':' . (is_string($port) || is_int($port) ? (string) $port : '');
+
+        return $this->secondaryUrl . self::RESOURCE;
     }
 }
