@@ -15,7 +15,7 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        php: [ 8.5, 8.4, 8.3, 8.2 ]
+        php: [ 8.5, 8.4, 8.3 ]
 
     name: "PHP: ${{ matrix.php }} / ${{ matrix.os }}"
     steps:
@@ -44,21 +44,21 @@ jobs:
 
       - name: Code Style 👨‍🏭
         run: composer test:pint
-        if: runner.os == 'Linux' && matrix.php == '8.3'
+        if: runner.os == 'Linux' && matrix.php == '8.4'
         env:
           PHP_CS_FIXER_IGNORE_ENV: 1
 
       - name: PHPStan ⚗️
         run: composer test:types
-        if: runner.os == 'Linux' && matrix.php == '8.3'
+        if: runner.os == 'Linux' && matrix.php == '8.4'
 
       - name: Rector ⚙️
         run: composer test:rector
-        if: runner.os == 'Linux' && matrix.php == '8.3'
+        if: runner.os == 'Linux' && matrix.php == '8.4'
 
       - name: Type Coverage 🎯
         run: composer test:type-coverage
-        if: runner.os == 'Linux' && matrix.php == '8.3'
+        if: runner.os == 'Linux' && matrix.php == '8.4'
 
       - name: Pest Tests 👨🏻‍🔬
         run: composer test:sqlite
