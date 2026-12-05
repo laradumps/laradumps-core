@@ -2,158 +2,173 @@
 
 namespace LaraDumps\LaraDumpsCore\Payloads;
 
-use LaraDumps\LaraDumpsCore\Actions\{Config, IdeHandle};
+use LaraDumps\LaraDumpsCore\Actions\Config;
+use LaraDumps\LaraDumpsCore\Support\Uuid;
 use Spatie\Backtrace\Frame;
 
+/**
+ * One v5 item (the app reads it in src/shared/contract.ts). A payload names its type and
+ * body; screen and label are optional. What is the same for every item of a project (path, workdir, wsl) travels
+ * once per frame in Actions/Envelope, not here.
+ */
 abstract class Payload
 {
-    private string $notificationId;
+    private ?string $id = null;
 
-    private ?string $dumpId = null;
-
-    private ?bool $autoInvokeApp = null;
+    private ?bool $raise = null;
 
     private ?Frame $frame = null;
 
-    private array $codeSnippet = [];
+    private array $snippet = [];
 
-    protected mixed $originalContent = null;
+    private static ?string $trace = null;
 
-    private static ?string $requestId = null;
+    /** Label, color and screen chained after the dump (ds($x)->label('a')->red()), sent with it in one item. */
+    private array $ui = [];
 
     abstract public function type(): string;
 
-    public static function startRequest(): void
-    {
-        self::$requestId = uniqid('', true);
-    }
-
-    abstract public function toScreen(): array|Screen;
-
-    abstract public function withLabel(): array|Label;
-
     abstract public function content(): array;
 
+    /** Screen the app shows the item in; null leaves it to the app's type registry. */
+    public function screen(): ?string
+    {
+        return null;
+    }
+
+    public function label(): ?string
+    {
+        return null;
+    }
+
+    /** @api */
+    public static function startRequest(): void
+    {
+        self::$trace = uniqid('', true);
+    }
+
+    /** @api */
     public function setCodeSnippet(array $codeSnippet): void
     {
-        $this->codeSnippet = $codeSnippet;
+        $this->snippet = $codeSnippet;
     }
 
     public function setFrame(array|Frame $frame): void
     {
-        if (is_array($frame)) {
-            $this->frame = new Frame(
-                file: $frame['file'],
-                lineNumber: $frame['line'],
-                arguments: null,
-                method: $frame['function'] ?? null,
-                class: $frame['class'] ?? null
-            );
-
-            return;
-        }
-
-        $this->frame = $frame;
+        $this->frame = is_array($frame)
+            ? new Frame(file: $frame['file'], lineNumber: $frame['line'], arguments: null, method: $frame['function'] ?? null, class: $frame['class'] ?? null)
+            : $frame;
     }
 
-    public function setDumpId(string $id): void
+    public function setNotificationId(string $id): void
     {
-        $this->dumpId = $id;
+        $this->id = $id;
     }
 
-    public function setNotificationId(string $notificationId): void
+    public function id(): string
     {
-        $this->notificationId = $notificationId;
+        return $this->id ??= Uuid::v4();
     }
 
-    public function setOriginalContent(mixed $originalContent): void
+    public function fold(?string $label = null, ?string $color = null, ?string $screen = null, ?bool $window = null): void
     {
-        $this->originalContent = $originalContent;
-    }
-
-    public function getOriginalContent(): mixed
-    {
-        return $this->originalContent;
-    }
-
-    public function ideHandle(): array
-    {
-        $ideHandle = new IdeHandle($this->frame);
-
-        return $ideHandle->make();
+        $this->ui = array_filter(['label' => $label, 'color' => $color, 'screen' => $screen, 'window' => $window], fn (string|bool|null $value): bool => $value !== null) + $this->ui;
     }
 
     public function autoInvokeApp(?bool $enable = null): void
     {
-        $this->autoInvokeApp = $enable;
+        $this->raise = $enable;
     }
 
+    /** @return array{id: string, type: string, at?: int, trace?: string, body: array, src?: array, ui?: array, ctx?: array, snippet?: list<mixed>} */
     public function toArray(): array
     {
-        if (!defined('LARADUMPS_REQUEST_ID')) {
-            define('LARADUMPS_REQUEST_ID', uniqid());
-        }
-
-        $content = $this->content();
-
-        // Add original_content to the payload if it's set
-        if ($this->originalContent !== null) {
-            $content['original_content'] = $this->getConvertedOriginalContent();
-        }
-
-        return [
-            'id'               => $this->notificationId,
-            'application_path' => $this->applicationPath(),
-            'request_id'       => self::$requestId ?? LARADUMPS_REQUEST_ID,
-            'sent_at'          => microtime(true),
-            'sf_dump_id'       => $this->dumpId,
-            'type'             => $this->type(),
-            $this->type()      => $content,
-            'ide_handle'       => $this->ideHandle(),
-            'code_snippet'     => $this->codeSnippet,
-            'to_screen'        => $this->toScreen(),
-            'with_label'       => $this->withLabel(),
-            'extra'            => $this->getExtraPayload(),
-            'auto_invoke_app'  => $this->autoInvokeApp ?? boolval(Config::get('observers.auto_invoke_app')),
+        $item = [
+            'id'    => $this->id(),
+            'type'  => $this->type(),
+            'at'    => (int) round(microtime(true) * 1000),
+            'trace' => self::$trace ??= uniqid('', true),
+            'body'  => $this->content(),
         ];
+
+        if ($this->frame instanceof \Spatie\Backtrace\Frame) {
+            $item['src'] = ['file' => str_replace(appBasePath() . DIRECTORY_SEPARATOR, '', $this->frame->file), 'line' => $this->frame->lineNumber];
+        }
+
+        $ui = $this->ui();
+
+        if ($ui !== []) {
+            $item['ui'] = $ui;
+        }
+
+        $ctx = $this->context();
+
+        if ($ctx !== []) {
+            $item['ctx'] = $ctx;
+        }
+
+        if ($this->snippet !== []) {
+            $item['snippet'] = array_values($this->snippet);
+        }
+
+        return $item;
     }
 
-    private function applicationPath(): string
+    private function ui(): array
     {
-        /** @var string $path */
-        $path = Config::get('app.project_path', '');
+        $raise  = $this->raise ?? boolval(Config::get('ui.raise_app'));
+        $window = boolval($this->ui['window'] ?? false);
 
-        return $path;
+        $ui = array_filter([
+            'screen' => $this->ui['screen'] ?? $this->screen() ?? $this->legacy('toScreen', 'screen()'),
+            'label'  => $this->ui['label'] ?? $this->label() ?? $this->legacy('withLabel', 'label()'),
+            'color'  => $this->ui['color'] ?? null,
+            'raise'  => $raise ? true : null,
+            'window' => $window ? true : null,
+        ], fn (mixed $value): bool => $value !== null && $value !== '');
+
+        // 'home' is the app's default screen: leave it out of the wire.
+        if (($ui['screen'] ?? null) === 'home') {
+            unset($ui['screen']);
+        }
+
+        return $ui;
     }
 
-    private function getConvertedOriginalContent(): mixed
+    private function legacy(string $method, string $current): ?string
     {
-        return \LaraDumps\LaraDumpsCore\Actions\ConvertArrayToPhpSyntax::convert($this->originalContent);
+        if (!method_exists($this, $method)) {
+            return null;
+        }
+
+        static $warned = [];
+
+        if (!isset($warned[static::class . $method])) {
+            $warned[static::class . $method] = true;
+            error_log('LaraDumps: ' . get_debug_type($this) . "::{$method}() is the v4 API and is deprecated. Override {$current} and return a string.");
+        }
+
+        /** @var callable(): mixed $callable */
+        $callable = [$this, $method];
+        $value    = $callable();
+
+        if (is_object($value) && !$value instanceof \Stringable) {
+            $props = get_object_vars($value);
+            $value = $props[array_values(array_intersect(['name', 'screenName', 'label', 'labelName', 'text'], array_keys($props)))[0] ?? ''] ?? null;
+        }
+
+        return is_string($value) || $value instanceof \Stringable ? (string) $value : null;
     }
 
-    private function getExtraPayload(): array
+    /** Laravel's Context of the request, unless `extra.context` is off. */
+    private function context(): array
     {
-        if (!class_exists(\Illuminate\Foundation\Application::class)) {
+        if (!class_exists(\Illuminate\Foundation\Application::class) || !class_exists(\Illuminate\Support\Facades\Context::class)) {
             return [];
         }
 
         // @codeCoverageIgnoreStart
-        if (!class_exists(\Illuminate\Support\Facades\Context::class)) {
-            return [];
-        }
-
-        /** @var bool $enabled */
-        $enabled = Config::get('extra.context', true);
-
-        if (!$enabled) {
-            return [
-                'context' => [],
-            ];
-        }
-
-        return [
-            'context' => \Illuminate\Support\Facades\Context::all(),
-        ];
+        return Config::get('extra.context', true) === true ? \Illuminate\Support\Facades\Context::all() : [];
         // @codeCoverageIgnoreEnd
     }
 }

@@ -1,15 +1,16 @@
 <?php
 
+declare(strict_types = 1);
+
 namespace LaraDumps\LaraDumpsCore\Payloads;
 
 class JsonPayload extends Payload
 {
     public function __construct(
         public string $string,
-        private string $screen = 'home',
-        private string $label = '',
+        private readonly string $screen = 'home',
+        private readonly string $label = '',
     ) {
-        $this->setOriginalContent($this->string);
     }
 
     public function type(): string
@@ -20,18 +21,17 @@ class JsonPayload extends Payload
     public function content(): array
     {
         return [
-            'string'           => $this->string,
-            'original_content' => $this->string,
+            'string' => $this->string,
         ];
     }
 
-    public function toScreen(): array|Screen
+    public function screen(): ?string
     {
-        return new Screen($this->screen);
+        return $this->screen;
     }
 
-    public function withLabel(): array|Label
+    public function label(): ?string
     {
-        return new Label($this->label);
+        return $this->label;
     }
 }

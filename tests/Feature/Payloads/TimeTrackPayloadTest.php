@@ -37,7 +37,7 @@ describe('TimeTrackPayload', function () {
             ->and($content['end_time'])->toBeLessThanOrEqual($after);
     });
 
-    it('withLabel uses the reference as the label so timers are identified by name', function () {
-        expect((new TimeTrackPayload('checkout-flow'))->withLabel()->label)->toBe('checkout-flow');
+    it('label uses the reference as the label so timers are identified by name', function () {
+        expect((new TimeTrackPayload('checkout-flow'))->label())->toBe('checkout-flow');
     });
 });

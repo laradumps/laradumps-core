@@ -11,11 +11,10 @@ class ValidateStringPayload extends Payload
     protected bool $wholeWord = false;
 
     public function __construct(
-        private string $type,
-        private string $screen = 'home',
-        private string $label = '',
+        private readonly string $type,
+        private readonly string $screen = 'home',
+        private readonly string $label = '',
     ) {
-        $this->setOriginalContent($this->type);
     }
 
     public function type(): string
@@ -55,13 +54,13 @@ class ValidateStringPayload extends Payload
         return $this;
     }
 
-    public function toScreen(): array|Screen
+    public function screen(): ?string
     {
-        return new Screen($this->screen);
+        return $this->screen;
     }
 
-    public function withLabel(): array|Label
+    public function label(): ?string
     {
-        return new Label($this->label);
+        return $this->label;
     }
 }

@@ -6,20 +6,28 @@ use LaraDumps\LaraDumpsCore\Actions\Config;
 
 class CodeSnippet
 {
+    public int $linesAbove;
+
+    public int $linesBelow;
+
     public function __construct(
-        public ?int $linesAbove = null,
-        public ?int $linesBelow = null,
+        ?int $linesAbove = null,
+        ?int $linesBelow = null,
         public ?int $traceLimit = null
     ) {
-        $this->linesAbove ??= Config::get('code_snippet.above', 7); //@phpstan-ignore-line
-        $this->linesBelow ??= Config::get('code_snippet.below', 3); //@phpstan-ignore-line
+        $above            = $linesAbove ?? Config::get('ui.code_snippet.above', 7);
+        $below            = $linesBelow ?? Config::get('ui.code_snippet.below', 3);
+        $this->linesAbove = is_int($above) ? $above : 7;
+        $this->linesBelow = is_int($below) ? $below : 3;
     }
 
+    /** @api */
     public function fromException(\Throwable $exception): array
     {
         return $this->getCodeSnippetFromTrace($exception->getTrace(), $exception->getFile(), $exception->getLine());
     }
 
+    /** @api */
     public function fromDebugBacktrace(array $backtrace): array
     {
         return $this->getCodeSnippetFromTrace($backtrace);
@@ -43,36 +51,48 @@ class CodeSnippet
             : $trace;
 
         foreach ($trace as $traceItem) {
-            if (!isset($traceItem['file'], $traceItem['line'])) {
-                continue;
+            $context = $this->buildTraceContext($traceItem, $line);
+
+            if ($context !== null) {
+                $traceContexts[] = $context;
             }
+        }
 
-            $traceFile = $traceItem['file'];
-            $traceLine = $traceItem['line'];
+        return $this->attachCallerRoutes($traceContexts);
+    }
 
-            $route = $traceItem['function'];
+    private function buildTraceContext(mixed $traceItem, ?int $fallbackLine): ?array
+    {
+        if (!is_array($traceItem) || !isset($traceItem['file'], $traceItem['line'])) {
+            return null;
+        }
 
-            if (isset($traceItem['class'])) {
-                $route = $traceItem['class'] . ':' . $traceItem['function'];
-            }
+        $traceFile = (string) $traceItem['file'];
+        $traceLine = (int) $traceItem['line'];
+        $func      = isset($traceItem['function']) ? (string) $traceItem['function'] : '';
+        $route     = isset($traceItem['class']) ? ($traceItem['class']) . ':' . $func : $func;
 
-            $traceContexts[] = [
-                'file'    => $traceFile,
-                'route'   => $route,
-                'line'    => $traceLine,
-                'snippet' => is_readable($traceFile) ? $this->fromFileAndLine($traceFile, $traceLine) : [$line, 'File not found or not readable.'],
-            ];
+        return [
+            'file'    => $traceFile,
+            'route'   => $route,
+            'line'    => $traceLine,
+            'snippet' => is_readable($traceFile) ? $this->fromFileAndLine($traceFile, $traceLine) : [$fallbackLine, 'File not found or not readable.'],
+        ];
+    }
+
+    private function attachCallerRoutes(array $traceContexts): array
+    {
+        if ($traceContexts === []) {
+            return [];
         }
 
         $reorganizedContexts = [];
-
-        $firstItem = $traceContexts[0];
+        $firstItem           = $traceContexts[0];
 
         for ($i = 1; $i < count($traceContexts); $i++) {
             $firstItem['route']    = $traceContexts[$i]['route'];
             $reorganizedContexts[] = $firstItem;
-
-            $firstItem = $traceContexts[$i];
+            $firstItem             = $traceContexts[$i];
         }
 
         $reorganizedContexts[] = $firstItem;
@@ -84,7 +104,7 @@ class CodeSnippet
     {
         $lines = file($file, FILE_IGNORE_NEW_LINES);
 
-        if ($lines === false || empty($lines)) {
+        if ($lines === false || $lines === []) {
             return [];
         }
 

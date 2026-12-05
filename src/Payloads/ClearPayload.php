@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types = 1);
+
 namespace LaraDumps\LaraDumpsCore\Payloads;
 
 class ClearPayload extends Payload
@@ -11,16 +13,6 @@ class ClearPayload extends Payload
 
     /** @return array<string> */
     public function content(): array
-    {
-        return [];
-    }
-
-    public function toScreen(): array|Screen
-    {
-        return [];
-    }
-
-    public function withLabel(): array|Label
     {
         return [];
     }

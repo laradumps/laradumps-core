@@ -6,12 +6,11 @@ use PHPUnit\Framework\TestCase;
 uses(TestCase::class);
 
 describe('JsonPayload', function () {
-    it('string and original_content are identical — the raw JSON is passed through unchanged', function () {
+    it('passes the raw JSON through unchanged', function () {
         $json    = '{"user":{"id":1,"name":"Luan"},"roles":["admin"]}';
         $content = (new JsonPayload($json))->content();
 
-        expect($content['string'])->toBe($json)
-            ->and($content['original_content'])->toBe($json);
+        expect($content)->toBe(['string' => $json]);
     });
 
     it('does not re-encode or modify the JSON string', function () {
@@ -20,10 +19,10 @@ describe('JsonPayload', function () {
     });
 
     it('defaults screen to home', function () {
-        expect((new JsonPayload('{}'))->toScreen()->screen_name)->toBe('home');
+        expect((new JsonPayload('{}'))->screen())->toBe('home');
     });
 
     it('respects a custom screen', function () {
-        expect((new JsonPayload('{}', screen: 'api'))->toScreen()->screen_name)->toBe('api');
+        expect((new JsonPayload('{}', screen: 'api'))->screen())->toBe('api');
     });
 });

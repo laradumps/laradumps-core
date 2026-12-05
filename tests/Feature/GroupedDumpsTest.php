@@ -1,6 +1,6 @@
 <?php
 
-use LaraDumps\LaraDumpsCore\Actions\Dumper;
+use LaraDumps\LaraDumpsCore\Actions\WireEncoder;
 use LaraDumps\LaraDumpsCore\LaraDumps;
 use LaraDumps\LaraDumpsCore\Payloads\{DumpPayload, GroupedDumpPayload};
 use PHPUnit\Framework\TestCase;
@@ -9,8 +9,8 @@ uses(TestCase::class);
 
 describe('DumpPayload with variable_name', function () {
     it('includes variable_name in content()', function () {
-        [$pre, $id] = Dumper::dump('Luan');
-        $payload    = new DumpPayload($pre, 'Luan', variableType: 'string', variableName: 'name');
+        [$pre, $id] = WireEncoder::encode('Luan');
+        $payload    = new DumpPayload($pre, variableType: 'string', variableName: 'name');
 
         expect($payload->content())
             ->toHaveKey('variable_name', 'name')
@@ -18,20 +18,20 @@ describe('DumpPayload with variable_name', function () {
     });
 
     it('variable_name is null when not provided', function () {
-        [$pre, $id] = Dumper::dump('Luan');
-        $payload    = new DumpPayload($pre, 'Luan', variableType: 'string');
+        [$pre, $id] = WireEncoder::encode('Luan');
+        $payload    = new DumpPayload($pre, variableType: 'string');
 
         expect($payload->content()['variable_name'])->toBeNull();
     });
 
     it('is included in toArray() under the dump key', function () {
-        [$pre, $id] = Dumper::dump(['x' => 1]);
-        $payload    = new DumpPayload($pre, ['x' => 1], variableType: 'array', variableName: 'myArray');
+        [$pre, $id] = WireEncoder::encode(['x' => 1]);
+        $payload    = new DumpPayload($pre, variableType: 'array', variableName: 'myArray');
 
         $ld   = new LaraDumps();
         $sent = $ld->send($payload, withFrame: false)->toArray();
 
-        expect($sent['dump']['variable_name'])->toBe('myArray')
+        expect($sent['body']['variable_name'])->toBe('myArray')
             ->and($sent['type'])->toBe('dump');
     });
 });
@@ -44,8 +44,8 @@ describe('GroupedDumpPayload', function () {
 
     it('content returns items array', function () {
         $items = [
-            ['name' => 'name', 'line' => 5, 'sf_dump_id' => 'abc', 'dump' => '<pre>', 'original_content' => 'Luan', 'variable_type' => 'string'],
-            ['name' => 'age',  'line' => 6, 'sf_dump_id' => 'def', 'dump' => '<pre>', 'original_content' => '35',   'variable_type' => 'integer'],
+            ['name' => 'name', 'line' => 5, 'dump' => '<pre>', 'variable_type' => 'string'],
+            ['name' => 'age',  'line' => 6, 'dump' => '<pre>', 'variable_type' => 'integer'],
         ];
 
         $payload = new GroupedDumpPayload($items);
@@ -56,14 +56,14 @@ describe('GroupedDumpPayload', function () {
     });
 
     it('is included in toArray() under dump_group key', function () {
-        $items   = [['name' => 'x', 'line' => 1, 'sf_dump_id' => 'id1', 'dump' => '<pre>', 'original_content' => '1', 'variable_type' => 'integer']];
+        $items   = [['name' => 'x', 'line' => 1, 'dump' => '<pre>', 'variable_type' => 'integer']];
         $payload = new GroupedDumpPayload($items);
 
         $ld   = new LaraDumps();
         $sent = $ld->send($payload, withFrame: false)->toArray();
 
         expect($sent['type'])->toBe('dump_group')
-            ->and($sent['dump_group']['items'])->toHaveCount(1);
+            ->and($sent['body']['items'])->toHaveCount(1);
     });
 });
 
@@ -88,11 +88,11 @@ describe('LaraDumps::writeGrouped()', function () {
 
         $content = $captured->content();
         expect($content['items'])->toHaveCount(2)
-            ->and($content['items'][0]['name'])->toBe('a')
-            ->and($content['items'][1]['name'])->toBe('b');
+            ->and($content['items'][0]['name'])->toBe('$a')
+            ->and($content['items'][1]['name'])->toBe('$b');
     });
 
-    it('each item has sf-dump HTML even for primitives', function () {
+    it('each item has a value even for primitives', function () {
         $captured = null;
 
         LaraDumps::beforeSend(function ($payload) use (&$captured) {
@@ -110,11 +110,12 @@ describe('LaraDumps::writeGrouped()', function () {
 
         $items = $captured->content()['items'];
 
-        expect($items[0]['dump'])->toContain('sf-dump')
-            ->and($items[1]['dump'])->toContain('sf-dump');
+        // Grouped items always go through the cloner, so even scalars arrive as a tree.
+        expect($items[0]['dump'])->toBe(['ld' => 'hello'])
+            ->and($items[1]['dump'])->toBe(['ld' => 42]);
     });
 
-    it('each item sf_dump_id matches the id in the dump HTML', function () {
+    it('each item carries its value as a tree', function () {
         $captured = null;
 
         LaraDumps::beforeSend(function ($payload) use (&$captured) {
@@ -132,6 +133,7 @@ describe('LaraDumps::writeGrouped()', function () {
 
         $item = $captured->content()['items'][0];
 
-        expect($item['dump'])->toContain("sf-dump-{$item['sf_dump_id']}");
+        expect($item['dump'])->toBe(['ld' => ['t' => 'a', 'n' => 2, 'k' => [[0, 1], [1, 2]]]])
+            ->and($item)->not->toHaveKey('sf_dump_id');
     });
 });

@@ -1,8 +1,8 @@
 <?php
 
-use LaraDumps\LaraDumpsCore\Actions\{Dumper};
+use LaraDumps\LaraDumpsCore\Actions\{WireEncoder};
 use LaraDumps\LaraDumpsCore\LaraDumps;
-use LaraDumps\LaraDumpsCore\Payloads\{DumpPayload, Payload, TableV2Payload};
+use LaraDumps\LaraDumpsCore\Payloads\{DumpPayload, Payload};
 use LaraDumps\LaraDumpsCore\Tests\Feature\ClassWithException;
 
 it('should return the correct payload to dump', function () {
@@ -10,7 +10,7 @@ it('should return the correct payload to dump', function () {
         'name' => 'Luan',
     ];
 
-    [$args, $id] = Dumper::dump($args);
+    [$args, $id] = WireEncoder::encode($args);
 
     $frame = [
         'file' => 'Test',
@@ -26,49 +26,10 @@ it('should return the correct payload to dump', function () {
     expect($payload)
         ->id->toBeUuid()
         ->type->toBe('dump')
-        ->code_snippet->toBeArray()
-        ->and($payload['ide_handle']['real_path'])
-        ->toBe('Test')
-        ->and($payload['ide_handle']['line'])
-        ->toBe('1')
-        ->and($payload['dump']['dump'])
-        ->toContain(
-            '<span class=sf-dump-key>name</span>',
-            '<span class=sf-dump-str title="4 characters">Luan</span>'
-        );
+        ->src->toBe(['file' => 'Test', 'line' => 1])
+        ->and($payload['body']['dump'])
+        ->toBe(['ld' => ['t' => 'a', 'n' => 1, 'k' => [['name', 'Luan']]]]);
 });
-
-it('should return the correct payload to table_v2', function () {
-    $data = [
-        'Name'  => 'Anand Pilania',
-        'Email' => 'pilaniaanand@gmail.com',
-        'Stack' => [
-            'Laravel',
-            'Flutter',
-        ],
-    ];
-
-    $frame = [
-        'file' => 'Test',
-        'line' => 1,
-    ];
-
-    $laradumps = new LaraDumps();
-    $payload   = new TableV2Payload($data);
-    $payload->setFrame($frame);
-
-    $payload = $laradumps->send($payload)->toArray();
-
-    expect($payload)
-        ->id->toBeUuid()
-        ->type->toBe('table_v2')
-        ->and($payload['table_v2']['values']['Name'])
-        ->toContain('Anand Pilania')
-        ->and($payload['table_v2']['values']['Email'])
-        ->toContain('pilaniaanand@gmail.com')
-        ->and($payload['table_v2']['values']['Stack'][0])
-        ->toContain('Laravel');
-})->group('table_v2');
 
 it('code snippet work properly - between 6-6', function () {
     $class = new ClassWithException();
@@ -135,12 +96,12 @@ it('code snippet work properly - second Code Snippet file contents', function ()
         ->toHaveKeys(['file', 'line', 'snippet'])
         ->and($context[1])
         ->file->toContain(adjustPathToDirectorySeparator('tests/Feature/PayloadTest.php'))
-        ->line->toBe(132)
+        ->line->toBe(93)
         ->and($context[1])
         ->snippet->toHaveCount(15);
 });
 
-it('setCodeSnippet stores and includes code_snippet in toArray', function () {
+it('setCodeSnippet stores and includes snippet in toArray', function () {
     $laradumps = new LaraDumps();
     $payload   = new DumpPayload('test');
     $payload->setFrame(['file' => 'Test.php', 'line' => 1]);
@@ -152,48 +113,66 @@ it('setCodeSnippet stores and includes code_snippet in toArray', function () {
     $payload->setNotificationId('test-id');
 
     $array = $payload->toArray();
-    expect($array['code_snippet'])->toBe($snippet);
+    expect($array['snippet'])->toBe($snippet);
 });
 
-it('getExtraPayload returns empty array when Laravel is not available', function () {
+it('sends no ctx when Laravel is not available', function () {
     $payload = new DumpPayload('test');
     $payload->setFrame(['file' => 'Test.php', 'line' => 1]);
     $payload->setNotificationId('test-id');
 
     $array = $payload->toArray();
-    // Without Laravel, extra should be empty array
-    expect($array['extra'])->toBe([]);
+    expect($array)->not->toHaveKey('ctx');
 });
 
-it('toArray includes original_content when set', function () {
-    $payload = new DumpPayload('test', 'original');
-    $payload->setFrame(['file' => 'Test.php', 'line' => 1]);
-    $payload->setNotificationId('test-id');
-
-    $array = $payload->toArray();
-    expect($array['dump'])->toHaveKey('original_content');
-});
-
-it('toArray does not add base original_content when originalContent property is null', function () {
-    // Use a ClearPayload which has no originalContent set
-    $payload = new \LaraDumps\LaraDumpsCore\Payloads\ClearPayload();
-    $payload->setFrame(['file' => 'Test.php', 'line' => 1]);
-    $payload->setNotificationId('test-id');
-
-    $array = $payload->toArray();
-    // ClearPayload content should not have 'original_content' key added by base Payload
-    expect($array['clear'])->not->toHaveKey('original_content');
-});
-
-it('gives each request started in a long-lived worker its own request_id', function () {
+it('gives each request started in a long-lived worker its own trace', function () {
     $send = fn () => (new LaraDumps())->send(new DumpPayload('x'), withFrame: false)->toArray();
 
     Payload::startRequest();
 
     $first = $send();
-    expect($send()['request_id'])->toBe($first['request_id'])
-        ->and($first['sent_at'])->toBeFloat();
+    expect($send()['trace'])->toBe($first['trace'])
+        ->and($first['at'])->toBeInt();
 
     Payload::startRequest();
-    expect($send()['request_id'])->not->toBe($first['request_id']);
+    expect($send()['trace'])->not->toBe($first['trace']);
+});
+
+it('honors the v4 toScreen() and withLabel() of a custom payload', function () {
+    $payload = new class () extends Payload {
+        public function type(): string
+        {
+            return 'custom';
+        }
+
+        public function content(): array
+        {
+            return [];
+        }
+
+        public function toScreen(): object
+        {
+            return new class () {
+                public string $screenName = 'billing';
+            };
+        }
+
+        public function withLabel(): string
+        {
+            return 'Invoice';
+        }
+    };
+
+    $previous = ini_set('error_log', (string) ($log = tempnam(sys_get_temp_dir(), 'ld')));
+
+    try {
+        $ui = $payload->toArray()['ui'];
+    } finally {
+        ini_set('error_log', (string) $previous);
+    }
+
+    expect($ui)->toMatchArray(['screen' => 'billing', 'label' => 'Invoice'])
+        ->and(substr_count((string) file_get_contents($log), 'v4 API'))->toBe(2);
+
+    unlink($log);
 });

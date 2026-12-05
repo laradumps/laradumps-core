@@ -1,17 +1,16 @@
 <?php
 
-namespace LaraDumps\LaraDumpsCore\Payloads;
+declare(strict_types = 1);
 
-use LaraDumps\LaraDumpsCore\Actions\ConvertArrayToPhpSyntax;
+namespace LaraDumps\LaraDumpsCore\Payloads;
 
 class DumpPayload extends Payload
 {
     public function __construct(
         public mixed $dump,
-        public mixed $originalContent = null,
         public ?string $variableType = null,
-        private string $screen = 'home',
-        private string $label = '',
+        private readonly string $screen = 'home',
+        private readonly string $label = '',
         public ?string $variableName = null,
     ) {
     }
@@ -24,20 +23,19 @@ class DumpPayload extends Payload
     public function content(): array
     {
         return [
-            'dump'             => $this->dump,
-            'original_content' => ConvertArrayToPhpSyntax::convert($this->originalContent),
-            'variable_type'    => $this->variableType,
-            'variable_name'    => $this->variableName,
+            'dump'          => $this->dump,
+            'variable_type' => $this->variableType,
+            'variable_name' => $this->variableName,
         ];
     }
 
-    public function toScreen(): array|Screen
+    public function screen(): ?string
     {
-        return new Screen($this->screen);
+        return $this->screen;
     }
 
-    public function withLabel(): array|Label
+    public function label(): ?string
     {
-        return new Label($this->label);
+        return $this->label;
     }
 }

@@ -7,15 +7,14 @@ use LaraDumps\LaraDumpsCore\LaraDumps;
 if (!function_exists('appBasePath')) {
     function appBasePath(): string
     {
-        $pwd = (defined('LARAVEL_START') || isset($_SERVER['LARAVEL_OCTANE'])) && function_exists('app')
-            ? app()->basePath() // @codeCoverageIgnore
-            : (getcwd() ?: '');
+        $pwd = resolveAppPwd();
 
         if ($pwd === '') {
             return DIRECTORY_SEPARATOR;
         }
 
-        $basePath = rtrim(realpath($pwd) ?: $pwd, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        $resolved = realpath($pwd);
+        $basePath = rtrim($resolved !== false ? $resolved : $pwd, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
 
         foreach (['public', 'pub', 'wp-admin', 'web'] as $dir) {
             $suffix = DIRECTORY_SEPARATOR . $dir . DIRECTORY_SEPARATOR;
@@ -29,6 +28,19 @@ if (!function_exists('appBasePath')) {
     }
 }
 
+if (!function_exists('resolveAppPwd')) {
+    function resolveAppPwd(): string
+    {
+        if ((defined('LARAVEL_START') || isset($_SERVER['LARAVEL_OCTANE'])) && function_exists('app')) {
+            return app()->basePath(); // @codeCoverageIgnore
+        }
+
+        $cwd = getcwd();
+
+        return $cwd !== false ? $cwd : '';
+    }
+}
+
 if (!function_exists('ds')) {
     function ds(mixed ...$args): LaraDumps|LaravelLaraDumps
     {
@@ -36,14 +48,14 @@ if (!function_exists('ds')) {
         $file  = $trace['file'] ?? 'unknown';
         $line  = $trace['line'] ?? 0;
 
-        $sendRequest = function ($args, LaraDumps $instance) use ($file, $line) {
+        $sendRequest = function (array $args, LaraDumps $instance) use ($file, $line): void {
             $instance->setPassValues($args);
 
-            if (!$args) {
+            if ($args === []) {
                 return;
             }
 
-            if (Config::get('config.grouped_dumps', false) && count($args) > 1) {
+            if (Config::get('ui.grouped_dumps', false) === true && count($args) > 1) {
                 $instance->writeGrouped($args, $file, $line);
 
                 return;
@@ -93,7 +105,7 @@ if (!function_exists('dsd')) {
         $line     = $trace['line'] ?? 0;
         $instance = new LaraDumps();
 
-        if (Config::get('config.grouped_dumps', false) && count($args) > 1) {
+        if (Config::get('ui.grouped_dumps', false) === true && count($args) > 1) {
             $instance->writeGrouped($args, $file, $line);
         } else {
             $varInfos = VariableParser::parse($file, $line, count($args));
@@ -115,11 +127,11 @@ if (!function_exists('dsq')) {
         $line     = $trace['line'] ?? 0;
         $instance = new LaraDumps();
 
-        if (!$args) {
+        if ($args === []) {
             return;
         }
 
-        if (Config::get('config.grouped_dumps', false) && count($args) > 1) {
+        if (Config::get('ui.grouped_dumps', false) === true && count($args) > 1) {
             $instance->writeGrouped($args, $file, $line);
 
             return;
@@ -136,18 +148,13 @@ if (!function_exists('dsq')) {
 if (!function_exists('runningInTest')) {
     function runningInTest(): bool
     {
-        if (PHP_SAPI != 'cli') {
+        if (PHP_SAPI !== 'cli') {
             return false; // @codeCoverageIgnore
         }
 
-        if (str_contains($_SERVER['argv'][0], 'phpunit')) {
-            return true;
-        }
+        $argv  = $_SERVER['argv'] ?? [];
+        $entry = is_array($argv) && is_string($argv[0] ?? null) ? $argv[0] : '';
 
-        if (str_contains($_SERVER['argv'][0], 'pest')) {
-            return true;
-        }
-
-        return false;
+        return str_contains($entry, 'phpunit') || str_contains($entry, 'pest');
     }
 }

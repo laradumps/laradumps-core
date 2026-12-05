@@ -60,8 +60,8 @@ describe('ds() function', function () {
         $origCache = $cache->getValue(null);
 
         $cache->setValue(null, [
-            'observers' => ['enabled_in_testing' => true],
-            'config'    => ['grouped_dumps' => true],
+            'app' => ['in_testing' => true],
+            'ui'  => ['grouped_dumps' => true],
         ]);
 
         $lastPayload = null;
@@ -106,8 +106,8 @@ describe('dsq() function', function () {
         $origCache = $cache->getValue(null);
 
         $cache->setValue(null, [
-            'observers' => ['enabled_in_testing' => true],
-            'config'    => ['grouped_dumps' => true],
+            'app' => ['in_testing' => true],
+            'ui'  => ['grouped_dumps' => true],
         ]);
 
         $lastPayload = null;
@@ -148,8 +148,8 @@ describe('dsd() function', function () {
         \$cache = \$ref->getProperty('cachedContent');
         \$cache->setAccessible(true);
         \$cache->setValue(null, [
-            'observers' => ['enabled_in_testing' => true],
-            'config' => ['grouped_dumps' => true],
+            'app' => ['in_testing' => true],
+            'ui'     => ['grouped_dumps' => true],
         ]);
         
         \\LaraDumps\\LaraDumpsCore\\LaraDumps::beforeSend(function() {});

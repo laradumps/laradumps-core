@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types = 1);
+
 namespace LaraDumps\LaraDumpsCore\Payloads;
 
 class TimeTrackPayload extends Payload
@@ -12,7 +14,6 @@ class TimeTrackPayload extends Payload
         public bool $stop = false,
         public string $screen = 'home'
     ) {
-        $this->setOriginalContent($this->reference);
     }
 
     public function type(): string
@@ -35,13 +36,13 @@ class TimeTrackPayload extends Payload
         return $content;
     }
 
-    public function toScreen(): array|Screen
+    public function screen(): ?string
     {
-        return new Screen($this->screen);
+        return $this->screen;
     }
 
-    public function withLabel(): array|Label
+    public function label(): ?string
     {
-        return new Label($this->reference);
+        return $this->reference;
     }
 }

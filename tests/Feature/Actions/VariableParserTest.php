@@ -29,11 +29,11 @@ describe('VariableParser::parse()', function () use ($fixtureFile) {
         $result = VariableParser::parse($fixtureFile, 7, 5);
 
         expect($result)->toHaveCount(5)
-            ->and($result[0]['name'])->toBe('name')
-            ->and($result[1]['name'])->toBe('lastName')
-            ->and($result[2]['name'])->toBe('age')
-            ->and($result[3]['name'])->toBe('address')
-            ->and($result[4]['name'])->toBe('user');
+            ->and($result[0]['name'])->toBe('$name')
+            ->and($result[1]['name'])->toBe('$lastName')
+            ->and($result[2]['name'])->toBe('$age')
+            ->and($result[3]['name'])->toBe('$address')
+            ->and($result[4]['name'])->toBe('$user');
     });
 
     it('extracts correct declaration lines for each variable', function () use ($fixtureFile) {
@@ -50,7 +50,7 @@ describe('VariableParser::parse()', function () use ($fixtureFile) {
         $result = VariableParser::parse($fixtureFile, 7, 1);
 
         expect($result)->toHaveCount(1)
-            ->and($result[0]['name'])->toBe('name');
+            ->and($result[0]['name'])->toBe('$name');
     });
 
     it('returns empty array for zero args', function () use ($fixtureFile) {
@@ -76,5 +76,35 @@ describe('VariableParser::parse()', function () use ($fixtureFile) {
         $result = VariableParser::parse('/non/existent/file.php', 1, 2);
 
         expect($result)->toBeArray();
+    });
+
+    it('uses the expression as the name when the argument is not a plain variable', function () {
+        $tempFile = sys_get_temp_dir() . '/vp_expression_test.php';
+        file_put_contents($tempFile, "<?php\nds(\$user->posts()->count(), new Foo, -1, null, str_repeat('x', 100) . \$aVeryLongVariableNameThatKeepsGoing . \$another, PHP_VERSION);\n");
+
+        $result = VariableParser::parse($tempFile, 2, 6);
+
+        expect($result[0]['name'])->toBe('$user->posts()->count()')
+            ->and($result[1]['name'])->toBe('new Foo')
+            ->and($result[2]['name'])->toBe('arg2')
+            ->and($result[3]['name'])->toBe('arg3')
+            ->and(mb_strlen($result[4]['name']))->toBe(60)
+            ->and($result[4]['name'])->toEndWith('…')
+            ->and($result[5]['name'])->toBe('PHP_VERSION');
+
+        @unlink($tempFile);
+    });
+
+    it('reads the file again when it changes', function () {
+        $tempFile = sys_get_temp_dir() . '/vp_cache_test.php';
+        file_put_contents($tempFile, "<?php\nds(\$first);\n");
+        expect(VariableParser::parse($tempFile, 2, 1)[0]['name'])->toBe('$first');
+
+        file_put_contents($tempFile, "<?php\nds(\$second);\n");
+        touch($tempFile, time() + 5);
+        clearstatcache();
+        expect(VariableParser::parse($tempFile, 2, 1)[0]['name'])->toBe('$second');
+
+        @unlink($tempFile);
     });
 });

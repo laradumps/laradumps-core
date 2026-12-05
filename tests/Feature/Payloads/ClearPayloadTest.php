@@ -14,11 +14,11 @@ describe('ClearPayload', function () {
         expect($payload->toArray()['type'])->toBe('clear');
     });
 
-    it('toArray() carries no extra data under the clear key', function () {
+    it('toArray() carries no extra data in its body', function () {
         $payload = new ClearPayload();
         $payload->setNotificationId('test-id');
 
-        expect($payload->toArray()['clear'])->toBe([]);
+        expect($payload->toArray()['body'])->toBe([]);
     });
 
     it('every send has a unique notification id', function () {
