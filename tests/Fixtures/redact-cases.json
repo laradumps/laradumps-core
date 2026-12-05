@@ -1,0 +1,282 @@
+{
+  "cases": [
+    {
+      "name": "nested keys",
+      "extra": [
+        " Card_Number ",
+        ""
+      ],
+      "input": {
+        "user": {
+          "name": "Ada",
+          "Password": "p",
+          "api_token": "t",
+          "profile": {
+            "client_secret": {
+              "a": 1
+            }
+          }
+        },
+        "list": [
+          {
+            "X_CSRF_TOKEN": "c"
+          },
+          "plain"
+        ],
+        "n": 1,
+        "nil": null
+      },
+      "value": {
+        "user": {
+          "name": "Ada",
+          "Password": "[redacted]",
+          "api_token": "[redacted]",
+          "profile": {
+            "client_secret": "[redacted]"
+          }
+        },
+        "list": [
+          {
+            "X_CSRF_TOKEN": "[redacted]"
+          },
+          "plain"
+        ],
+        "n": 1,
+        "nil": null
+      },
+      "count": 4,
+      "keys": [
+        "api_token",
+        "client_secret",
+        "password",
+        "x_csrf_token"
+      ]
+    },
+    {
+      "name": "extra key substring",
+      "extra": [
+        "card_number"
+      ],
+      "input": {
+        "card_number_last4": "1234",
+        "name": "Ada"
+      },
+      "value": {
+        "card_number_last4": "[redacted]",
+        "name": "Ada"
+      },
+      "count": 1,
+      "keys": [
+        "card_number_last4"
+      ]
+    },
+    {
+      "name": "headers and query",
+      "extra": [],
+      "input": {
+        "headers": [
+          "Authorization: Bearer abc",
+          "Accept: application/json",
+          "set-cookie: s=1; HttpOnly"
+        ],
+        "raw": "GET / HTTP/1.1\nCookie: a=b\nHost: x",
+        "url": "https://x.test/reset?email=a@b.c&token=abc123#frag",
+        "text": "Password reset: done"
+      },
+      "value": {
+        "headers": [
+          "Authorization: [redacted]",
+          "Accept: application/json",
+          "set-cookie: [redacted]"
+        ],
+        "raw": "GET / HTTP/1.1\nCookie: [redacted]\nHost: x",
+        "url": "https://x.test/reset?email=a@b.c&token=[redacted]#frag",
+        "text": "Password reset: done"
+      },
+      "count": 4,
+      "keys": [
+        "authorization",
+        "cookie",
+        "set-cookie",
+        "token"
+      ]
+    },
+    {
+      "name": "var dumper html",
+      "extra": [],
+      "input": {
+        "dump": "<pre class=sf-dump id=sf-dump-1 data-indent-pad=\"  \"><span class=sf-dump-note>array:5</span> [<samp data-depth=1 class=sf-dump-expanded>\n  \"<span class=sf-dump-key>password</span>\" => \"<span class=sf-dump-str title=\"12 characters\">secret value</span>\"\n  \"<span class=sf-dump-key>remember_token</span>\" => \"\"\"\n    <span class=sf-dump-str title=\"11 characters\">line1<span class=\"sf-dump-default sf-dump-ns\">\\n</span></span>\n    <span class=sf-dump-str title=\"11 characters\">line2</span>\n    \"\"\"\n  \"<span class=sf-dump-key>user</span>\" => <span class=sf-dump-note>U</span> {<a class=sf-dump-ref>#2</a><samp data-depth=2 class=sf-dump-compact>\n    #<span class=sf-dump-protected title=\"Protected property\">api_token</span>: \"<span class=sf-dump-str title=\"2 characters\">t1</span>\"\n    -<span class=sf-dump-private title=\"Private property\">secretKey</span>: <span class=sf-dump-note>array:1</span> [<samp data-depth=3 class=sf-dump-compact>\n      \"<span class=sf-dump-key>a</span>\" => <span class=sf-dump-num>1</span>\n    </samp>]\n    +<span class=sf-dump-public title=\"Public property\">name</span>: \"<span class=sf-dump-str title=\"2 characters\">ok</span>\"\n  </samp>}\n  \"<span class=sf-dump-key>Secret</span>\" => <span class=sf-dump-const>null</span>\n  \"<span class=sf-dump-key>n</span>\" => <span class=sf-dump-num>5</span>\n</samp>]\n</pre>"
+      },
+      "value": {
+        "dump": "<pre class=sf-dump id=sf-dump-1 data-indent-pad=\"  \"><span class=sf-dump-note>array:5</span> [<samp data-depth=1 class=sf-dump-expanded>\n  \"<span class=sf-dump-key>password</span>\" => \"<span class=sf-dump-str>[redacted]</span>\"\n  \"<span class=sf-dump-key>remember_token</span>\" => \"<span class=sf-dump-str>[redacted]</span>\"\n  \"<span class=sf-dump-key>user</span>\" => <span class=sf-dump-note>U</span> {<a class=sf-dump-ref>#2</a><samp data-depth=2 class=sf-dump-compact>\n    #<span class=sf-dump-protected title=\"Protected property\">api_token</span>: \"<span class=sf-dump-str>[redacted]</span>\"\n    -<span class=sf-dump-private title=\"Private property\">secretKey</span>: \"<span class=sf-dump-str>[redacted]</span>\"\n    +<span class=sf-dump-public title=\"Public property\">name</span>: \"<span class=sf-dump-str title=\"2 characters\">ok</span>\"\n  </samp>}\n  \"<span class=sf-dump-key>Secret</span>\" => \"<span class=sf-dump-str>[redacted]</span>\"\n  \"<span class=sf-dump-key>n</span>\" => <span class=sf-dump-num>5</span>\n</samp>]\n</pre>"
+      },
+      "count": 5,
+      "keys": [
+        "api_token",
+        "password",
+        "remember_token",
+        "secret",
+        "secretkey"
+      ]
+    },
+    {
+      "name": "php export",
+      "extra": [],
+      "input": {
+        "array": "[\n    'email' => 'ada@example.com',\n    'password' => 'hunter2-secret',\n    'remember_token' => 'line1\nline2-secret',\n    'profile' => [\n        'api_token' => 'tok-secret',\n        'city' => 'Curitiba',\n    ],\n    'Secret' => \\App\\Key::__set_state(array(\n       'value' => 'it\\'s (secret)',\n    )),\n    'note' => 'a \\'password\\' => here',\n]",
+        "object": "(object) array(\n  'name' => 'Ada',\n  'client_secret' => [\n        'k' => 'nested-secret',\n    ],\n)",
+        "dynamic": "  +\"<span class=sf-dump-public title=\"Runtime added dynamic property\">client_secret</span>\": <span class=sf-dump-note>array:1</span> [<samp data-depth=2 class=sf-dump-compact>\n    \"<span class=sf-dump-key>k</span>\" => \"<span class=sf-dump-str title=\"13 characters\">nested-secret</span>\"\n  </samp>]"
+      },
+      "value": {
+        "array": "[\n    'email' => 'ada@example.com',\n    'password' => '[redacted]',\n    'remember_token' => '[redacted]',\n    'profile' => [\n        'api_token' => '[redacted]',\n        'city' => 'Curitiba',\n    ],\n    'Secret' => '[redacted]',\n    'note' => 'a \\'password\\' => here',\n]",
+        "object": "(object) array(\n  'name' => 'Ada',\n  'client_secret' => '[redacted]',\n)",
+        "dynamic": "  +\"<span class=sf-dump-public title=\"Runtime added dynamic property\">client_secret</span>\": \"<span class=sf-dump-str>[redacted]</span>\""
+      },
+      "count": 6,
+      "keys": [
+        "api_token",
+        "client_secret",
+        "password",
+        "remember_token",
+        "secret"
+      ]
+    },
+    {
+      "name": "json strings, bare params, more keys",
+      "extra": [],
+      "input": {
+        "json": "{\"password\":\"x\",\"user\":\"u\",\"n\":1}",
+        "escaped": "body {\\\"token\\\":\\\"y\\\",\\\"name\\\":\\\"Ada\\\"} end",
+        "bare": "token=abc&user=1 and password=x&user=y",
+        "keys": {
+          "api_key": "a",
+          "apikey": "b",
+          "access_key": "c",
+          "private_key": "d",
+          "app_key": "e",
+          "passwd": "f",
+          "credential": "g",
+          "session_id": "keep",
+          "key": "keep"
+        }
+      },
+      "value": {
+        "json": "{\"password\":\"[redacted]\",\"user\":\"u\",\"n\":1}",
+        "escaped": "body {\\\"token\\\":\\\"[redacted]\\\",\\\"name\\\":\\\"Ada\\\"} end",
+        "bare": "token=[redacted]&user=1 and password=[redacted]&user=y",
+        "keys": {
+          "api_key": "[redacted]",
+          "apikey": "[redacted]",
+          "access_key": "[redacted]",
+          "private_key": "[redacted]",
+          "app_key": "[redacted]",
+          "passwd": "[redacted]",
+          "credential": "[redacted]",
+          "session_id": "keep",
+          "key": "keep"
+        }
+      },
+      "count": 11,
+      "keys": [
+        "access_key",
+        "api_key",
+        "apikey",
+        "app_key",
+        "credential",
+        "passwd",
+        "password",
+        "private_key",
+        "token"
+      ]
+    },
+    {
+      "name": "dump tree keys",
+      "extra": [],
+      "input": {
+        "dump": {
+          "dump": {
+            "ld": {
+              "t": "a",
+              "n": 3,
+              "k": [
+                [
+                  "password",
+                  {
+                    "t": "s",
+                    "v": "hunter2",
+                    "cut": 2
+                  }
+                ],
+                [
+                  "user",
+                  {
+                    "t": "o",
+                    "c": "App\\User",
+                    "id": 2,
+                    "k": [
+                      [
+                        "#api_token",
+                        "t1"
+                      ],
+                      [
+                        "+name",
+                        "Ada"
+                      ]
+                    ]
+                  }
+                ],
+                [
+                  0,
+                  "-password"
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "value": {
+        "dump": {
+          "dump": {
+            "ld": {
+              "t": "a",
+              "n": 3,
+              "k": [
+                [
+                  "password",
+                  "[redacted]"
+                ],
+                [
+                  "user",
+                  {
+                    "t": "o",
+                    "c": "App\\User",
+                    "id": 2,
+                    "k": [
+                      [
+                        "#api_token",
+                        "[redacted]"
+                      ],
+                      [
+                        "+name",
+                        "Ada"
+                      ]
+                    ]
+                  }
+                ],
+                [
+                  0,
+                  "-password"
+                ]
+              ]
+            }
+          }
+        }
+      },
+      "count": 2,
+      "keys": [
+        "api_token",
+        "password"
+      ]
+    }
+  ]
+}
