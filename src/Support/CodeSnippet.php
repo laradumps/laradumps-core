@@ -10,6 +10,7 @@ class CodeSnippet
 
     public int $linesBelow;
 
+    /** @api */
     public function __construct(
         ?int $linesAbove = null,
         ?int $linesBelow = null,

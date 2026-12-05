@@ -5,8 +5,9 @@ declare(strict_types = 1);
 namespace LaraDumps\LaraDumpsCore\Payloads;
 
 /**
- * A typed item with its own body (contract v5: cache, gate, http, …). Adding a type takes a name and a body here
- * and one entry in the app's type registry (app/src/shared/dumpTypes.ts), which also sets the type's default screen.
+ * A typed item with its own body (contract v5: cache, gate, http, …).
+ *
+ * @api
  */
 final class ItemPayload extends Payload
 {
