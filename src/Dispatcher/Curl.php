@@ -35,6 +35,7 @@ class Curl implements PayloadSenderInterface
 
     private ?string $secondaryUrl = null;
 
+    /** @api */
     public static function make(): self
     {
         return new self();
