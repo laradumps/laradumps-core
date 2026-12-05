@@ -1,11 +1,16 @@
+includes:
+    - ./vendor/tomasvotruba/cognitive-complexity/config/extension.neon
+    - ./vendor/phpstan/phpstan-strict-rules/rules.neon
+    - ./vendor/shipmonk/dead-code-detector/rules.neon
+
 parameters:
     paths:
         - src
-    level: max
+    # PHPStan 2 made max = 10 (implicit mixed checks); 9 is what max meant on PHPStan 1.
+    level: 9
 
     ignoreErrors:
         - identifier: missingType.iterableValue
-        - '~^Parameter #2 \$string of function explode expects string, mixed given\.$~'
         -
             message: "#^Function ds\\(\\) has invalid return type LaraDumps\\\\LaraDumps\\\\LaraDumps\\.$#"
             count: 1
