@@ -44,7 +44,7 @@ class LaraDumps
     /** The last dump, held until the chain ends so label/color/screen travel with it instead of as extra requests. */
     private ?Payload $pending = null;
 
-    private const FOLDABLE = ['dump', 'json', 'dump_group'];
+    private const array FOLDABLE = ['dump', 'json', 'dump_group'];
 
     public function __construct(
         private string $notificationId = '',

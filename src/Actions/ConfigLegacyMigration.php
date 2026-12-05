@@ -6,7 +6,7 @@ namespace LaraDumps\LaraDumpsCore\Actions;
 
 final class ConfigLegacyMigration
 {
-    private const MOVES = [
+    private const array MOVES = [
         'app.primary_host'             => 'app.host',
         'app.secondary_host'           => 'app.fallback_host',
         'app.project_path'             => 'project.path',
@@ -22,7 +22,7 @@ final class ConfigLegacyMigration
         'code_snippet'                 => 'ui.code_snippet',
     ];
 
-    private const WITH_SETTINGS = ['logs', 'profiler'];
+    private const array WITH_SETTINGS = ['logs', 'profiler'];
 
     public static function migrateLegacy(array $config): array
     {

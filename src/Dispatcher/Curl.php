@@ -7,14 +7,14 @@ use LaraDumps\LaraDumpsCore\Payloads\Payload;
 
 class Curl implements PayloadSenderInterface
 {
-    private const DEFAULT_HOST       = '127.0.0.1';
-    private const DEFAULT_PORT       = '9191';
-    private const RESOURCE           = '/v5/ingest';
-    private const TIMEOUT            = 1;
-    private const CONNECT_TIMEOUT_MS = 100;
+    private const string DEFAULT_HOST    = '127.0.0.1';
+    private const string DEFAULT_PORT    = '9191';
+    private const string RESOURCE        = '/v5/ingest';
+    private const int TIMEOUT            = 1;
+    private const int CONNECT_TIMEOUT_MS = 100;
 
     /** After no host answered, skip sending for this long so a closed app never costs a timeout per dump. */
-    private const RETRY_SECONDS = 5;
+    private const int RETRY_SECONDS = 5;
 
     public const DEFAULT_TOKEN = '123456';
 

@@ -6,7 +6,7 @@ namespace LaraDumps\LaraDumpsCore\Actions;
 
 final class TokenArgumentScanner
 {
-    private const MAX_EXPRESSION = 60;
+    private const int MAX_EXPRESSION = 60;
 
     /**
      * @param  list<array{int, string, int}|string>  $tokens

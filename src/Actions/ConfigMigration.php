@@ -6,11 +6,11 @@ namespace LaraDumps\LaraDumpsCore\Actions;
 
 final class ConfigMigration
 {
-    public const VERSION = 3;
+    public const int VERSION = 3;
 
-    public const LENS_OBSERVERS = ['gate', 'cache', 'commands', 'scheduled_commands', 'livewire'];
+    public const array LENS_OBSERVERS = ['gate', 'cache', 'commands', 'scheduled_commands', 'livewire'];
 
-    public const DROPPED_OBSERVERS = ['queries', 'slow_queries', 'http', 'brain'];
+    public const array DROPPED_OBSERVERS = ['queries', 'slow_queries', 'http', 'brain'];
 
     public static function isLegacy(array $config): bool
     {

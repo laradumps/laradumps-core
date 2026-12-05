@@ -7,12 +7,12 @@ namespace LaraDumps\LaraDumpsCore\Actions;
 /** @api */
 final class Redact
 {
-    public const REDACTED = '[redacted]';
+    public const string REDACTED = '[redacted]';
 
     /** @var list<string> */
-    public const DEFAULT_KEYS = ['password', 'token', 'authorization', 'secret', 'cookie', 'api_key', 'api-key', 'apikey', 'access_key', 'private_key', 'app_key', 'passwd', 'credential'];
+    public const array DEFAULT_KEYS = ['password', 'token', 'authorization', 'secret', 'cookie', 'api_key', 'api-key', 'apikey', 'access_key', 'private_key', 'app_key', 'passwd', 'credential'];
 
-    private const JSON_PAIR = '/(\\\\?"([^"\\\\<>]+)\\\\?"\s*:\s*)(\\\\?")(?:[^"\\\\]|\\\\[^"])*(\\\\?")/';
+    private const string JSON_PAIR = '/(\\\\?"([^"\\\\<>]+)\\\\?"\s*:\s*)(\\\\?")(?:[^"\\\\]|\\\\[^"])*(\\\\?")/';
 
     /** @var list<string> */
     private readonly array $needles;

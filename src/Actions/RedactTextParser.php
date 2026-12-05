@@ -6,9 +6,9 @@ namespace LaraDumps\LaraDumpsCore\Actions;
 
 final class RedactTextParser
 {
-    private const DUMP_KEY = '/<span class=sf-dump-(?:key|public|protected|private)(?: [^>]*)?>([^<]*)<\/span>(?:" => |"?: )/';
+    private const string DUMP_KEY = '/<span class=sf-dump-(?:key|public|protected|private)(?: [^>]*)?>([^<]*)<\/span>(?:" => |"?: )/';
 
-    private const DUMP_VALUE = '"<span class=sf-dump-str>[redacted]</span>"';
+    private const string DUMP_VALUE = '"<span class=sf-dump-str>[redacted]</span>"';
 
     /** @param callable(string): bool $hit */
     public static function dumpHtml(string $html, callable $hit): string
