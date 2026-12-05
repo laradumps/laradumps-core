@@ -2,21 +2,18 @@
 
 namespace LaraDumps\LaraDumpsCore\Payloads;
 
-use LaraDumps\LaraDumpsCore\Actions\Dumper;
-
 class BenchmarkPayload extends Payload
 {
     public function __construct(
-        private mixed $args,
-        private string $screen = 'home',
-        private string $label = 'Benchmark',
+        private readonly mixed $args,
+        private readonly string $screen = 'home',
+        private readonly string $label = 'Benchmark',
     ) {
-        $this->setOriginalContent($this->args);
     }
 
     public function type(): string
     {
-        return 'table_v2';
+        return 'table';
     }
 
     public function content(): array
@@ -61,18 +58,16 @@ class BenchmarkPayload extends Payload
 
         $results['Fastest'] = $fastestLabel;
 
-        return [
-            'values' => array_map(fn ($result) => Dumper::dump($result), $results),
-        ];
+        return TablePayload::pairs($results, $this->label)->content();
     }
 
-    public function toScreen(): Screen
+    public function screen(): ?string
     {
-        return new Screen($this->screen);
+        return $this->screen;
     }
 
-    public function withLabel(): Label
+    public function label(): ?string
     {
-        return new Label($this->label);
+        return $this->label;
     }
 }

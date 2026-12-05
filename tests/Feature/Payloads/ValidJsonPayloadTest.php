@@ -18,7 +18,7 @@ describe('ValidJsonPayload', function () {
         $payload = new ValidJsonPayload();
         $payload->setNotificationId('test-id');
 
-        expect($payload->toArray()['json_validate'])->toBe([]);
+        expect($payload->toArray()['body'])->toBe([]);
     });
 
     it('isJson() sends this payload via LaraDumps', function () {

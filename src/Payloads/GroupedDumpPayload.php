@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types = 1);
+
 namespace LaraDumps\LaraDumpsCore\Payloads;
 
 class GroupedDumpPayload extends Payload
@@ -16,15 +18,5 @@ class GroupedDumpPayload extends Payload
     public function content(): array
     {
         return ['items' => $this->items];
-    }
-
-    public function toScreen(): array|Screen
-    {
-        return new Screen('home');
-    }
-
-    public function withLabel(): array|Label
-    {
-        return new Label('');
     }
 }

@@ -3,32 +3,27 @@
 namespace LaraDumps\LaraDumpsCore;
 
 use Closure;
-use LaraDumps\LaraDumpsCore\Actions\{Config, ConvertArrayToPhpSyntax, Dumper, Support, VariableParser};
-use LaraDumps\LaraDumpsCore\Concerns\Colors;
-use LaraDumps\LaraDumpsCore\Dispatcher\Dispatcher;
+use LaraDumps\LaraDumpsCore\Actions\{Config, Support, VariableParser, WireEncoder};
+use LaraDumps\LaraDumpsCore\Dispatcher\{Buffer, Capture, Dispatcher};
 use LaraDumps\LaraDumpsCore\Payloads\{
     BenchmarkPayload,
     ClearPayload,
-    ColorPayload,
     DumpPayload,
     GroupedDumpPayload,
     JsonPayload,
-    LabelPayload,
+    PatchPayload,
     Payload,
-    PhpInfoPayload,
-    ScreenPayload,
     TablePayload,
     TimeTrackPayload,
     ValidJsonPayload,
     ValidateStringPayload
 };
-use Ramsey\Uuid\Uuid;
+use LaraDumps\LaraDumpsCore\Support\Uuid;
 use Spatie\Backtrace\{Backtrace, Frame};
 
+/** @api */
 class LaraDumps
 {
-    use Colors;
-
     private array $backtraceExcludePaths = [
         '/vendor/laravel/framework/src/Illuminate/Support/Traits',
         '/vendor/laravel/framework/src/Illuminate/Events',
@@ -46,19 +41,24 @@ class LaraDumps
 
     private array $passValues = [];
 
+    /** The last dump, held until the chain ends so label/color/screen travel with it instead of as extra requests. */
+    private ?Payload $pending = null;
+
+    private const FOLDABLE = ['dump', 'json', 'dump_group'];
+
     public function __construct(
         private string $notificationId = '',
     ) {
         Config::selfHeal();
 
         /** @var int $sleep */
-        $sleep = Config::get('config.sleep', 0);
+        $sleep = Config::get('ui.sleep', 0);
 
         if ($sleep > 0) {
             sleep($sleep);
         }
 
-        $this->notificationId = Uuid::uuid4()->toString();
+        $this->notificationId = Uuid::v4();
     }
 
     protected function beforeWrite(mixed $args): \Closure
@@ -66,7 +66,7 @@ class LaraDumps
         $variableName              = $this->pendingVariableName;
         $this->pendingVariableName = null;
 
-        return function () use ($args, $variableName) {
+        return function () use ($args, $variableName): array {
             if (is_string($args) && Support::isJson($args)) {
                 return [
                     new JsonPayload($args),
@@ -74,17 +74,19 @@ class LaraDumps
                 ];
             }
 
-            [$pre, $id] = Dumper::dump($args);
+            [$pre, $id] = WireEncoder::encode($args);
 
             return [
-                new DumpPayload($pre, $args, variableType: gettype($args), variableName: $variableName),
+                new DumpPayload($pre, variableType: gettype($args), variableName: $variableName),
                 $id,
             ];
         };
     }
 
-    public function send(Payload $payload, bool $withFrame = true): Payload
+    public function send(Payload $payload, bool $withFrame = true, bool $queue = false): Payload
     {
+        $this->flush();
+
         LaraDumps::macosAutoLaunch();
 
         if ($withFrame) {
@@ -92,15 +94,27 @@ class LaraDumps
             $backtrace = $backtrace->applicationPath(appBasePath());
             $frame     = $this->parseFrame($backtrace);
 
-            if (!empty($frame)) {
+            if ($frame instanceof Frame) {
                 $payload->setFrame($frame);
             }
         }
 
         $payload->setNotificationId($this->notificationId);
 
-        if ($closure = static::$beforeSend) {
+        if (($closure = static::$beforeSend) instanceof \Closure) {
             $closure($payload, $withFrame);
+        }
+
+        if (in_array($payload->type(), self::FOLDABLE, true)) {
+            $this->pending = $payload;
+
+            return $payload;
+        }
+
+        if ($queue) {
+            Buffer::push($this->item($payload));
+
+            return $payload;
         }
 
         $this->dispatchPayload($payload);
@@ -108,9 +122,38 @@ class LaraDumps
         return $payload;
     }
 
+    /** Sends the held dump. Runs when the chain ends (destructor), before the next send, and before die(). */
+    public function flush(): void
+    {
+        if (!$this->pending instanceof \LaraDumps\LaraDumpsCore\Payloads\Payload) {
+            return;
+        }
+
+        $payload       = $this->pending;
+        $this->pending = null;
+
+        $this->dispatchPayload($payload);
+    }
+
+    public function __destruct()
+    {
+        try {
+            $this->flush();
+        } catch (\Throwable) {
+            // A dump never breaks the app, also at the end of the chain.
+        }
+    }
+
     protected function dispatchPayload(Payload $payload): void
     {
-        (new Dispatcher())->handle($payload->toArray());
+        // Held observer payloads go first, so the app shows them before this dump, in the order they happened.
+        Buffer::flush();
+        (new Dispatcher())->handle($this->item($payload));
+    }
+
+    protected function item(Payload $payload): array
+    {
+        return Capture::item($payload);
     }
 
     public function writeGrouped(array $args, string $file, int $line): self
@@ -119,15 +162,13 @@ class LaraDumps
         $items    = [];
 
         foreach ($args as $i => $arg) {
-            [$dumpHtml, $sfDumpId] = Dumper::dump($arg, forceCloner: true);
+            [$tree] = WireEncoder::encode($arg, forceCloner: true);
 
             $items[] = [
-                'name'             => $varInfos[$i]['name'] ?? 'arg' . $i,
-                'line'             => $varInfos[$i]['line'] ?? $line,
-                'sf_dump_id'       => $sfDumpId,
-                'dump'             => $dumpHtml,
-                'original_content' => ConvertArrayToPhpSyntax::convert($arg),
-                'variable_type'    => gettype($arg),
+                'name'          => $varInfos[$i]['name'] ?? 'arg' . $i,
+                'line'          => $varInfos[$i]['line'] ?? $line,
+                'dump'          => $tree,
+                'variable_type' => gettype($arg),
             ];
         }
 
@@ -140,11 +181,10 @@ class LaraDumps
     public function write(mixed $args = null, ?bool $autoInvokeApp = null, ?string $variableName = null): self
     {
         $this->pendingVariableName = $variableName;
-        [$payload, $id]            = $this->beforeWrite($args)();
+        [$payload]                 = $this->beforeWrite($args)();
 
         /** @var Payload $payload */
         $payload->autoInvokeApp($autoInvokeApp);
-        $payload->setDumpId($id);
 
         $this->send($payload);
 
@@ -158,6 +198,7 @@ class LaraDumps
         return $this;
     }
 
+    /** @api */
     public function pass(): mixed
     {
         return count($this->passValues) > 1 ? $this->passValues : ($this->passValues[0] ?? null);
@@ -168,23 +209,24 @@ class LaraDumps
      */
     public function color(string $color): LaraDumps
     {
-        $payload = new ColorPayload($color);
-        $this->send($payload);
+        if ($this->pending instanceof \LaraDumps\LaraDumpsCore\Payloads\Payload) {
+            $this->pending->fold(color: $color);
+
+            return $this;
+        }
+
+        $this->send(new PatchPayload(['color' => $color]), withFrame: false);
 
         return $this;
     }
 
-    /**
-     * Add new screen
-     */
+    /** @api */
     public function s(string $screen): LaraDumps
     {
         return $this->toScreen($screen);
     }
 
-    /**
-     * Add new screen
-     */
+    /** @api */
     public function w(string $screen): LaraDumps
     {
         return $this->toScreenWindow($screen);
@@ -192,15 +234,16 @@ class LaraDumps
 
     /**
      * Add new screen
-     *
-     * @param  int  $raiseIn  Delay in seconds for the app to raise and focus
      */
-    public function toScreen(
-        string $screenName,
-        int $raiseIn = 0,
-    ): LaraDumps {
-        $payload = new ScreenPayload($screenName, raiseIn: $raiseIn);
-        $this->send($payload);
+    public function toScreen(string $screenName): LaraDumps
+    {
+        if ($this->pending instanceof \LaraDumps\LaraDumpsCore\Payloads\Payload) {
+            $this->pending->fold(screen: $screenName);
+
+            return $this;
+        }
+
+        $this->send(new PatchPayload(['screen' => $screenName]), withFrame: false);
 
         return $this;
     }
@@ -211,8 +254,13 @@ class LaraDumps
     public function toScreenWindow(
         string $screenName
     ): LaraDumps {
-        $payload = new ScreenPayload($screenName, newWindow: true);
-        $this->send($payload);
+        if ($this->pending instanceof \LaraDumps\LaraDumpsCore\Payloads\Payload) {
+            $this->pending->fold(screen: $screenName, window: true);
+
+            return $this;
+        }
+
+        $this->send(new PatchPayload(['screen' => $screenName, 'window' => true]), withFrame: false);
 
         return $this;
     }
@@ -222,26 +270,37 @@ class LaraDumps
      */
     public function label(string $label): LaraDumps
     {
-        $payload = new LabelPayload($label);
+        if ($this->pending instanceof \LaraDumps\LaraDumpsCore\Payloads\Payload) {
+            $this->pending->fold(label: $label);
 
-        $this->send($payload);
+            return $this;
+        }
+
+        $this->send(new PatchPayload(['label' => $label]), withFrame: false);
+
+        return $this;
+    }
+
+    public function origin(string $file, int $line): LaraDumps
+    {
+        $this->pending?->setFrame(['file' => $file, 'line' => $line]);
 
         return $this;
     }
 
     /**
-     * Send dump and die
+     * @api
      *
      * @codeCoverageIgnore
      */
     public function die(string $status = ''): void
     {
+        $this->flush();
+
         exit($status);
     }
 
-    /**
-     * Clear screen
-     */
+    /** @api */
     public function clear(): LaraDumps
     {
         $this->send(new ClearPayload());
@@ -249,9 +308,7 @@ class LaraDumps
         return $this;
     }
 
-    /**
-     * Send JSON data and validate
-     */
+    /** @api */
     public function isJson(): LaraDumps
     {
         $payload = new ValidJsonPayload();
@@ -261,12 +318,7 @@ class LaraDumps
         return $this;
     }
 
-    /**
-     * Checks if content contains string.
-     *
-     * @param  bool  $caseSensitive  Search is case-sensitive
-     * @param  bool  $wholeWord  Search for the whole words
-     */
+    /** @api */
     public function contains(string $content, bool $caseSensitive = false, bool $wholeWord = false): LaraDumps
     {
         $payload = new ValidateStringPayload('contains');
@@ -285,16 +337,19 @@ class LaraDumps
      */
     public function phpinfo(): LaraDumps
     {
-        $payload = new PhpInfoPayload();
-
-        $this->send($payload);
+        $this->send(TablePayload::pairs([
+            'PHP version'          => phpversion(),
+            'Memory limit'         => ini_get('memory_limit'),
+            'Max file upload size' => ini_get('max_file_uploads'),
+            'Max post size'        => ini_get('post_max_size'),
+            'ini file'             => php_ini_loaded_file(),
+            'Extensions'           => implode(', ', get_loaded_extensions()),
+        ], 'PHPINFO'));
 
         return $this;
     }
 
-    /**
-     * Send Table
-     */
+    /** @api */
     public function table(iterable|object $data = [], string $name = ''): LaraDumps
     {
         $payload = new TablePayload($data, $name);
@@ -304,11 +359,7 @@ class LaraDumps
         return $this;
     }
 
-    /**
-     * Starts clocking a code block execution time
-     *
-     * @param  string  $reference  Unique name for this time clocking
-     */
+    /** @api */
     public function time(string $reference): void
     {
         $payload = new TimeTrackPayload($reference);
@@ -316,11 +367,7 @@ class LaraDumps
         $this->send($payload);
     }
 
-    /**
-     * Stops clocking a code block execution time
-     *
-     * @param  string  $reference  Unique name called on ds()->time()
-     */
+    /** @api */
     public function stopTime(string $reference): void
     {
         $payload = new TimeTrackPayload($reference, true);
@@ -329,9 +376,7 @@ class LaraDumps
         $this->send($payload);
     }
 
-    /**
-     * Benchmarking
-     */
+    /** @api */
     public function benchmark(mixed ...$args): self
     {
         $benchmarkPayload = new BenchmarkPayload($args);
@@ -342,49 +387,116 @@ class LaraDumps
 
     public function parseFrame(Backtrace $backtrace): Frame|array
     {
-        $frames = [];
+        $ownSources = array_values(array_unique([
+            str_replace('\\', '/', __DIR__) . '/',
+            str_replace('\\', '/', dirname((string) (new \ReflectionClass(static::class))->getFileName())) . '/',
+        ]));
 
         foreach ($backtrace->frames() as $frame) {
-            if ($frame->applicationFrame) {
-                $normalizedPath = str_replace('\\', '/', $frame->file);
-                $exclude        = false;
-
-                foreach ($this->backtraceExcludePaths as $excludedPath) {
-                    if (str_contains($normalizedPath, $excludedPath)) {
-                        $exclude = true;
-
-                        break;
-                    }
-                }
-
-                if (!$exclude) {
-                    $frames[] = $frame;
-                }
+            if ($this->isApplicationFrame($frame, $ownSources)) {
+                return $frame;
             }
         }
 
-        /** @var Frame $frame */
-        $frame = $frames ? $frames[array_key_first($frames)] : [];
-
-        return $frame;
+        return [];
     }
 
+    /** @param list<string> $ownSources */
+    private function isApplicationFrame(Frame $frame, array $ownSources): bool
+    {
+        if (!$frame->applicationFrame) {
+            return false;
+        }
+
+        $normalizedPath = str_replace('\\', '/', $frame->file);
+
+        foreach ($ownSources as $source) {
+            if (str_starts_with($normalizedPath, $source)) {
+                return false;
+            }
+        }
+
+        foreach ($this->backtraceExcludePaths as $excludedPath) {
+            if (str_contains($normalizedPath, $excludedPath)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** @api */
     public static function beforeSend(?Closure $closure = null): void
     {
         static::$beforeSend = $closure;
     }
 
-    public static function macosAutoLaunch(): void
+    public function danger(): LaraDumps
     {
-        if (PHP_OS_FAMILY != 'Darwin') {
-            return; // @codeCoverageIgnore
+        return $this->colorOrScreen('danger', 'red');
+    }
+
+    public function dark(): LaraDumps
+    {
+        return $this->color('black');
+    }
+
+    public function warning(): LaraDumps
+    {
+        return $this->colorOrScreen('warning', 'orange');
+    }
+
+    public function success(): LaraDumps
+    {
+        return $this->colorOrScreen('success', 'green');
+    }
+
+    public function info(): LaraDumps
+    {
+        return $this->colorOrScreen('info', 'blue');
+    }
+
+    public function red(): LaraDumps
+    {
+        return $this->danger();
+    }
+
+    public function blue(): LaraDumps
+    {
+        return $this->info();
+    }
+
+    public function green(): LaraDumps
+    {
+        return $this->success();
+    }
+
+    public function orange(): LaraDumps
+    {
+        return $this->warning();
+    }
+
+    public function black(): LaraDumps
+    {
+        return $this->dark();
+    }
+
+    private function colorOrScreen(string $screen, string $color): LaraDumps
+    {
+        if (boolval(Config::get('ui.color_in_screen'))) {
+            return $this->toScreen($screen);
         }
 
-        if (!Config::get('config.macos_auto_launch', false)) {
+        return $this->color($color);
+    }
+
+    public static function macosAutoLaunch(): void
+    {
+        if (PHP_OS_FAMILY !== 'Darwin' || !boolval(Config::get('ui.auto_launch', false))) {
             return;
         }
 
-        static::$beforeSend = function () {
+        static::$beforeSend = function (): void {
             $script = '
                 tell application "System Events"
                     if not (exists (processes whose bundle identifier is "com.laradumps.app")) then

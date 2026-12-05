@@ -4,13 +4,11 @@ use LaraDumps\LaraDumpsCore\Actions\Config;
 use LaraDumps\LaraDumpsCore\LaraDumps;
 use LaraDumps\LaraDumpsCore\Payloads\{BenchmarkPayload,
     ClearPayload,
-    ColorPayload,
     DumpPayload,
     GroupedDumpPayload,
     JsonPayload,
-    LabelPayload,
-    PhpInfoPayload,
-    ScreenPayload,
+    PatchPayload,
+    TablePayload,
     TimeTrackPayload,
     ValidJsonPayload,
     ValidateStringPayload};
@@ -55,63 +53,63 @@ describe('LaraDumps::write()', function () {
 });
 
 describe('LaraDumps::color() and color aliases', function () {
-    it('sends a ColorPayload with the given color', function () {
+    it('sends a color patch with the given color', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->color('purple'));
-        expect($payload)->toBeInstanceOf(ColorPayload::class)
-            ->and($payload->content()['color'])->toBe('purple');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['color'])->toBe('purple');
     });
 
     it('dark() sends color black', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->dark());
-        expect($payload)->toBeInstanceOf(ColorPayload::class)
-            ->and($payload->content()['color'])->toBe('black');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['color'])->toBe('black');
     });
 
     it('red() sends color red', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->red());
-        expect($payload)->toBeInstanceOf(ColorPayload::class);
+        expect($payload)->toBeInstanceOf(PatchPayload::class);
     });
 
     it('blue() sends color blue', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->blue());
-        expect($payload)->toBeInstanceOf(ColorPayload::class);
+        expect($payload)->toBeInstanceOf(PatchPayload::class);
     });
 
     it('green() sends color green', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->green());
-        expect($payload)->toBeInstanceOf(ColorPayload::class);
+        expect($payload)->toBeInstanceOf(PatchPayload::class);
     });
 
     it('orange() sends color orange', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->orange());
-        expect($payload)->toBeInstanceOf(ColorPayload::class);
+        expect($payload)->toBeInstanceOf(PatchPayload::class);
     });
 });
 
 describe('LaraDumps::label()', function () {
-    it('sends a LabelPayload with the given label', function () {
+    it('sends a label patch with the given label', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->label('My Label'));
-        expect($payload)->toBeInstanceOf(LabelPayload::class)
-            ->and($payload->withLabel()->label)->toBe('My Label');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['label'])->toBe('My Label');
     });
 });
 
 describe('LaraDumps::toScreen()', function () {
-    it('sends a ScreenPayload with the given name', function () {
+    it('sends a screen patch with the given name', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->toScreen('errors'));
-        expect($payload)->toBeInstanceOf(ScreenPayload::class)
-            ->and($payload->toScreen()->screen_name)->toBe('errors');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['screen'])->toBe('errors');
     });
 
     it('s() is an alias for toScreen()', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->s('errors'));
-        expect($payload)->toBeInstanceOf(ScreenPayload::class);
+        expect($payload)->toBeInstanceOf(PatchPayload::class);
     });
 
-    it('w() sends a new-window ScreenPayload', function () {
+    it('w() sends a new-window screen patch', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->w('popup'));
-        expect($payload)->toBeInstanceOf(ScreenPayload::class)
-            ->and($payload->toScreen()->new_window)->toBeTrue();
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['window'])->toBeTrue();
     });
 });
 
@@ -150,7 +148,7 @@ describe('LaraDumps::time() / stopTime()', function () {
     it('time() sends a TimeTrackPayload with the reference', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->time('my-timer'));
         expect($payload)->toBeInstanceOf(TimeTrackPayload::class)
-            ->and($payload->withLabel()->label)->toBe('my-timer');
+            ->and($payload->label())->toBe('my-timer');
     });
 
     it('stopTime() sends a TimeTrackPayload with stop=true', function () {
@@ -221,9 +219,11 @@ describe('LaraDumps::write() edge cases', function () {
 });
 
 describe('LaraDumps::phpinfo()', function () {
-    it('sends a PhpInfoPayload', function () {
+    it('sends a key/value table', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->phpinfo());
-        expect($payload)->toBeInstanceOf(PhpInfoPayload::class);
+        expect($payload)->toBeInstanceOf(TablePayload::class)
+            ->and($payload->content()['rows'][0][0])->toBe('PHP version')
+            ->and($payload->label())->toBe('PHPINFO');
     });
 });
 
@@ -249,32 +249,32 @@ describe('LaraDumps::macosAutoLaunch()', function () {
 describe('Colors trait with color_in_screen config', function () {
     it('danger() sends color red when color_in_screen is off', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->danger());
-        expect($payload)->toBeInstanceOf(ColorPayload::class)
-            ->and($payload->content()['color'])->toBe('red');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['color'])->toBe('red');
     });
 
     it('warning() sends color orange when color_in_screen is off', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->warning());
-        expect($payload)->toBeInstanceOf(ColorPayload::class)
-            ->and($payload->content()['color'])->toBe('orange');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['color'])->toBe('orange');
     });
 
     it('success() sends color green when color_in_screen is off', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->success());
-        expect($payload)->toBeInstanceOf(ColorPayload::class)
-            ->and($payload->content()['color'])->toBe('green');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['color'])->toBe('green');
     });
 
     it('info() sends color blue when color_in_screen is off', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->info());
-        expect($payload)->toBeInstanceOf(ColorPayload::class)
-            ->and($payload->content()['color'])->toBe('blue');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['color'])->toBe('blue');
     });
 
     it('black() is alias for dark()', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->black());
-        expect($payload)->toBeInstanceOf(ColorPayload::class)
-            ->and($payload->content()['color'])->toBe('black');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['color'])->toBe('black');
     });
 });
 
@@ -285,8 +285,8 @@ describe('Colors trait with color_in_screen enabled', function () {
         $this->origCache = $cache->getValue(null);
 
         $cache->setValue(null, [
-            'observers' => ['enabled_in_testing' => true],
-            'config'    => ['color_in_screen' => true],
+            'app' => ['in_testing' => true],
+            'ui'  => ['color_in_screen' => true],
         ]);
     });
 
@@ -299,26 +299,26 @@ describe('Colors trait with color_in_screen enabled', function () {
 
     it('danger() sends to screen when color_in_screen is true', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->danger());
-        expect($payload)->toBeInstanceOf(ScreenPayload::class)
-            ->and($payload->toScreen()->screen_name)->toBe('danger');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['screen'])->toBe('danger');
     });
 
     it('warning() sends to screen when color_in_screen is true', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->warning());
-        expect($payload)->toBeInstanceOf(ScreenPayload::class)
-            ->and($payload->toScreen()->screen_name)->toBe('warning');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['screen'])->toBe('warning');
     });
 
     it('success() sends to screen when color_in_screen is true', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->success());
-        expect($payload)->toBeInstanceOf(ScreenPayload::class)
-            ->and($payload->toScreen()->screen_name)->toBe('success');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['screen'])->toBe('success');
     });
 
     it('info() sends to screen when color_in_screen is true', function () {
         $payload = capturePayload(fn () => (new LaraDumps())->info());
-        expect($payload)->toBeInstanceOf(ScreenPayload::class)
-            ->and($payload->toScreen()->screen_name)->toBe('info');
+        expect($payload)->toBeInstanceOf(PatchPayload::class)
+            ->and($payload->set['screen'])->toBe('info');
     });
 });
 
@@ -332,8 +332,8 @@ describe('LaraDumps::macosAutoLaunch() with config enabled', function () {
         $origCache = $cache->getValue(null);
 
         $cache->setValue(null, [
-            'observers' => ['enabled_in_testing' => true],
-            'config'    => ['macos_auto_launch' => true],
+            'app' => ['in_testing' => true],
+            'ui'  => ['auto_launch' => true],
         ]);
 
         LaraDumps::$beforeSend = null;
@@ -343,9 +343,6 @@ describe('LaraDumps::macosAutoLaunch() with config enabled', function () {
 
         if (PHP_OS_FAMILY === 'Darwin') {
             expect(LaraDumps::$beforeSend)->toBeInstanceOf(Closure::class);
-
-            $closure = LaraDumps::$beforeSend;
-            $closure();
         } else {
             expect(LaraDumps::$beforeSend)->toBeNull();
         }
@@ -361,8 +358,8 @@ describe('LaraDumps constructor with sleep config', function () {
         $origCache = $cache->getValue(null);
 
         $cache->setValue(null, [
-            'observers' => ['enabled_in_testing' => true],
-            'config'    => ['sleep' => 1],
+            'app' => ['in_testing' => true],
+            'ui'  => ['sleep' => 1],
         ]);
 
         $start = microtime(true);
