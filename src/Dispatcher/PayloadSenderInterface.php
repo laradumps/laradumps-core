@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types = 1);
+
 namespace LaraDumps\LaraDumpsCore\Dispatcher;
 
 use LaraDumps\LaraDumpsCore\Payloads\Payload;
