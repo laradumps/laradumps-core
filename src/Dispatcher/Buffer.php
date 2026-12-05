@@ -9,9 +9,9 @@ namespace LaraDumps\LaraDumpsCore\Dispatcher;
  */
 final class Buffer
 {
-    public const MAX_ITEMS = 100;
+    public const int MAX_ITEMS = 100;
 
-    public const MAX_SECONDS = 0.25;
+    public const float MAX_SECONDS = 0.25;
 
     /** @var list<array<mixed>> */
     private static array $items = [];

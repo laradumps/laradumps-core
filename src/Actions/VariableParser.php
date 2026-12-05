@@ -6,7 +6,7 @@ namespace LaraDumps\LaraDumpsCore\Actions;
 
 class VariableParser
 {
-    private const MAX_SITES = 512;
+    private const int MAX_SITES = 512;
 
     /** @var array<string, list<array{name: string, line: int}>> */
     private static array $sites = [];

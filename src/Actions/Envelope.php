@@ -11,11 +11,11 @@ namespace LaraDumps\LaraDumpsCore\Actions;
  */
 final class Envelope
 {
-    public const VERSION = 5;
+    public const int VERSION = 5;
 
-    public const CLIENT = 'laradumps-core';
+    public const string CLIENT = 'laradumps-core';
 
-    private const SHARED = ['trace', 'job', 'ctx'];
+    private const array SHARED = ['trace', 'job', 'ctx'];
 
     /** @param array<array<mixed>> $items */
     public static function frame(array $items, string $client = self::CLIENT): array
