@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types = 1);
+
 namespace LaraDumps\LaraDumpsCore\Commands;
 
 use Exception;
@@ -10,8 +12,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Input\{InputArgument, InputInterface};
 use Symfony\Component\Console\Output\OutputInterface;
-
-use Symfony\Component\Finder\Finder;
 
 use function Termwind\{render, renderUsing};
 
@@ -51,16 +51,17 @@ class CheckCommand extends Command
         }
 
         $output->writeln('');
+        $dirOption = $this->stringOption($input, 'dir');
 
-        if (empty($input->getOption('dir'))) {
+        if ($dirOption === '') {
             $output->writeln(' 👋️ <error>Whoops. Specify the folders you need to search in --dir option in the comma separated</error>');
             $output->writeln('');
 
             return Command::FAILURE;
         }
 
-        if ($input->getOption('exactly')) {
-            if (empty($input->getOption('text'))) {
+        if (boolval($input->getOption('exactly'))) {
+            if ($this->stringOption($input, 'text') === '') {
                 $output->writeln(' 👋️ <error>Whoops. Specify the --text option when using the --exactly option</error>');
                 $output->writeln('');
 
@@ -70,90 +71,74 @@ class CheckCommand extends Command
             $this->defaultTextToSearch = '';
         }
 
-        $output->writeln(' 🔍 <info>LaraDumps is searching for words used in debugging in: ' . $input->getOption('dir') . '</info>');
+        $output->writeln(' 🔍 <info>LaraDumps is searching for words used in debugging in: ' . $dirOption . '</info>');
 
+        return $this->runScan($input, $output, $startTime);
+    }
+
+    private function runScan(InputInterface $input, OutputInterface $output, float $startTime): int
+    {
         $dirtyFiles = [];
 
-        if (!empty($input->getOption('dirty'))) {
+        if (boolval($input->getOption('dirty'))) {
             $dirtyFiles = GitDirtyFiles::run();
 
-            if (empty($dirtyFiles)) {
+            if ($dirtyFiles === []) {
                 $this->displaySuccess($output, '0');
 
                 return Command::SUCCESS;
             }
         }
 
-        $extensions = ['php'];
-
-        if (!empty($input->getOption('extension'))) {
-            $extensions = explode(',', $input->getOption('extension'));
-        }
-
-        $matches = [];
-
-        $finder = (new Finder())->files()
-            ->ignoreVCS(true)
-            ->exclude('node_modules')
-            ->in($this->prepareDirectories($input));
-
-        foreach ($extensions as $extension) {
-            $finder->name("*.$extension");
-        }
-
-        $progressBar = new ProgressBar($output, count($dirtyFiles) ?: $finder->count());
+        $extOption      = $this->stringOption($input, 'extension');
+        $extensions     = $extOption !== '' ? explode(',', $extOption) : ['php'];
+        $finder         = CheckFileScanner::buildFinder($this->prepareCsvPaths($input, 'dir'), $extensions);
+        $totalCount     = $dirtyFiles !== [] ? count($dirtyFiles) : $finder->count();
+        $progressBar    = new ProgressBar($output, $totalCount);
+        $filesToIgnore  = $this->prepareCsvPaths($input, 'ignore-files');
+        $textToIgnore   = $this->prepareTextToIgnore($input);
+        $searchPatterns = $this->prepareTextToSearch($input);
+        $stopOnFailure  = boolval($input->getArgument('stop-on-failure'));
 
         $output->writeln('');
+        $matches = $this->collectMatches($finder, $dirtyFiles, $filesToIgnore, $textToIgnore, $searchPatterns, $stopOnFailure, $progressBar);
 
-        $filesToIgnore = $this->prepareFilesToIgnore($input);
-        $textToIgnore  = $this->prepareTextToIgnore($input);
+        return $this->renderResult($output, $matches, $progressBar, $startTime);
+    }
+
+    /**
+     * @param  list<string>  $dirtyFiles
+     * @param  list<string>  $filesToIgnore
+     * @param  list<string>  $textToIgnore
+     * @param  list<string>  $searchPatterns
+     * @return list<CheckCodeSnippet>
+     */
+    private function collectMatches(
+        \Symfony\Component\Finder\Finder $finder,
+        array $dirtyFiles,
+        array $filesToIgnore,
+        array $textToIgnore,
+        array $searchPatterns,
+        bool $stopOnFailure,
+        ProgressBar $progressBar,
+    ): array {
+        $matches = [];
 
         foreach ($finder as $file) {
-            if ($dirtyFiles && !in_array($file->getRealPath(), $dirtyFiles)) {
-                continue;
-            }
+            $found   = CheckFileScanner::scanFile($file, $dirtyFiles, $filesToIgnore, $textToIgnore, $searchPatterns, $stopOnFailure, $progressBar->advance(...));
+            $matches = [...$matches, ...$found];
 
-            if (in_array($file->getRealPath(), $filesToIgnore)) {
-                continue;
-            }
-
-            $progressBar->advance();
-
-            /** @var string[] $contents */
-            $contents = file($file->getRealPath());
-
-            foreach ($contents as $line => $lineContent) {
-                $contains = false;
-                $ignore   = false;
-
-                foreach ($textToIgnore as $text) {
-                    if (strpos(strtolower($lineContent), strtolower($text))) {
-                        $ignore = true;
-
-                        break;
-                    }
-                }
-
-                foreach ($this->prepareTextToSearch($input) as $search) {
-                    $search = ltrim($search);
-
-                    if (preg_match("/$search/", $lineContent)) {
-                        $contains = true;
-
-                        break;
-                    }
-                }
-
-                if ($contains && !$ignore) {
-                    $matches[] = $this->addMatchToDisplay($file, $line);
-
-                    if ($input->getArgument('stop-on-failure')) {
-                        break 2;
-                    }
-                }
+            if ($stopOnFailure && $matches !== []) {
+                break;
             }
         }
 
+        return $matches;
+    }
+
+    /** @param list<CheckCodeSnippet> $matches */
+    private function renderResult(OutputInterface $output, array $matches, ProgressBar $progressBar, float $startTime): int
+    {
         $output->writeln('');
 
         foreach ($matches as $iterator => $content) {
@@ -161,10 +146,10 @@ class CheckCommand extends Command
         }
 
         $progressBar->finish();
-
         $duration = $this->getDuration($startTime);
+        $total    = count($matches);
 
-        if (($total = count($matches)) > 0) {
+        if ($total > 0) {
             $this->displayErrorFound($output, $total, $matches, $duration);
 
             return Command::FAILURE;
@@ -175,77 +160,58 @@ class CheckCommand extends Command
         return Command::SUCCESS;
     }
 
+    private function stringOption(InputInterface $input, string $name): string
+    {
+        $val = $input->getOption($name);
+
+        return is_string($val) ? $val : '';
+    }
+
     private function getDuration(float $startTime): string
     {
-        $duration = ((microtime(true) - $startTime) * 1000);
+        $duration = (microtime(true) - $startTime) * 1000;
 
         if ($duration > 60000) {
-            $mins     = floor($duration / 60000);
-            $secs     = round((fmod($duration, 60000) / 1000), 2);
-            $duration = $mins . ' mins';
+            $mins = floor($duration / 60000);
+            $secs = round(fmod($duration, 60000) / 1000, 2);
 
-            if ($secs !== 0) {
-                $duration .= ", $secs secs";
-            }
-
-            return $duration;
+            return $mins . ' mins, ' . $secs . ' secs';
         }
 
         if ($duration > 1000) {
-            return round(($duration / 1000), 2) . ' secs';
+            return round($duration / 1000, 2) . ' secs';
         }
 
         return round($duration) . 'ms';
     }
 
-    private function prepareDirectories(InputInterface $input): array
+    /** @return list<string> */
+    private function prepareCsvPaths(InputInterface $input, string $option): array
     {
         $array = [];
 
-        foreach (explode(',', $input->getOption('dir') ?? '') as $dir) {
-            if (!empty($dir)) {
-                $array[] = appBasePath() . trim($dir);
+        foreach (explode(',', $this->stringOption($input, $option)) as $dir) {
+            $trimmed = trim($dir);
+
+            if ($trimmed !== '') {
+                $array[] = appBasePath() . $trimmed;
             }
         }
 
         return $array;
     }
 
-    private function prepareFilesToIgnore(InputInterface $input): array
-    {
-        $array = [];
-
-        foreach (explode(',', $input->getOption('ignore-files') ?? '') as $dir) {
-            if (!empty($dir)) {
-                $array[] = appBasePath() . trim($dir);
-            }
-        }
-
-        return $array;
-    }
-
+    /** @return list<string> */
     private function prepareTextToSearch(InputInterface $input): array
     {
         $textToSearch = [];
-
-        $checkInFor = $input->getOption('text') ?? '';
-
-        $values = explode(',', $checkInFor);
-
-        $mergedValues = array_unique(
-            array_merge(
-                explode(
-                    ',',
-                    $this->defaultTextToSearch
-                ),
-                $values
-            )
-        );
+        $values       = explode(',', $this->stringOption($input, 'text'));
+        $mergedValues = array_unique(array_merge(explode(',', $this->defaultTextToSearch), $values));
 
         foreach ($mergedValues as $search) {
             $search = trim($search);
 
-            if (strlen($search) > 0) {
+            if ($search !== '') {
                 $textToSearch[] = '(^|\W)' . $search . '\(';
             }
         }
@@ -253,18 +219,15 @@ class CheckCommand extends Command
         return $textToSearch;
     }
 
+    /** @return list<string> */
     private function prepareTextToIgnore(InputInterface $input): array
     {
-        $array = [];
-
-        $ignore = $input->getOption('ignore') ?? '';
-
-        $values = explode(',', $ignore);
-
+        $array        = [];
+        $values       = explode(',', $this->stringOption($input, 'ignore'));
         $mergedValues = array_unique(array_merge(explode(',', $this->defaultTextToIgnore), $values));
 
         foreach ($mergedValues as $search) {
-            if (!empty($search)) {
+            if ($search !== '') {
                 $array[] = $search;
             }
         }
@@ -272,23 +235,10 @@ class CheckCommand extends Command
         return $array;
     }
 
-    private function addMatchToDisplay(\SplFileInfo $file, int $line): CheckCodeSnippet
-    {
-        return new CheckCodeSnippet($file, $line);
-    }
-
     private function displayCodeBlock(OutputInterface $output, int $iterator, CheckCodeSnippet $snippet): void
     {
         $output->writeln('');
-
-        $output->writeln(
-            ' ' . ($iterator + 1)
-            . ' <href=' . $snippet->realPath . '>'
-            . $snippet->realPath
-            . ':'
-            . $snippet->line
-            . '</>'
-        );
+        $output->writeln(' ' . ($iterator + 1) . ' <href=' . $snippet->realPath . '>' . $snippet->realPath . ':' . $snippet->line . '</>');
 
         if (function_exists('Termwind\render')) {
             render(<<<HTML
@@ -334,14 +284,13 @@ HTML
         $output->writeln("  🕗 Duration: $duration");
     }
 
+    /** @param list<CheckCodeSnippet> $matches */
     private function displayErrorFound(OutputInterface $output, int $total, array $matches, string $duration): void
     {
-        $totalFiles = count(array_unique(array_column($matches, 'realPath')));
-
-        $totalErrorMessage = ($total === 1) ? 'error' : 'errors';
-        $totalFileMessage  = ($totalFiles === 1) ? 'file' : 'files';
-
-        $message = 'Found ' . $total . ' ' . $totalErrorMessage . ' / ' . $totalFiles . ' ' . $totalFileMessage;
+        $totalFiles        = count(array_unique(array_column($matches, 'realPath')));
+        $totalErrorMessage = $total === 1 ? 'error' : 'errors';
+        $totalFileMessage  = $totalFiles === 1 ? 'file' : 'files';
+        $message           = 'Found ' . $total . ' ' . $totalErrorMessage . ' / ' . $totalFiles . ' ' . $totalFileMessage;
 
         if (function_exists('Termwind\render')) {
             render(

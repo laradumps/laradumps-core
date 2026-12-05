@@ -6,82 +6,80 @@ use Symfony\Component\Yaml\Yaml;
 
 uses(TestCase::class);
 
-function withTempConfig(array $content, callable $fn): void
-{
-    $dir = sys_get_temp_dir() . '/laradumps_config_test_' . uniqid();
-    mkdir($dir);
-    $file = $dir . '/laradumps.yaml';
-
-    file_put_contents($file, Yaml::dump($content));
-
-    $ref  = new ReflectionClass(Config::class);
-    $path = $ref->getProperty('configFilePath');
-    $path->setAccessible(true);
-    $cache = $ref->getProperty('cachedContent');
-    $cache->setAccessible(true);
-
-    $originalPath  = $path->isInitialized() ? $path->getValue(null) : null;
-    $originalCache = $cache->getValue(null);
-
-    $path->setValue(null, $file);
-    $cache->setValue(null, null);
-
-    try {
-        $fn($file, $dir);
-    } finally {
-        // Restore
-        if ($originalPath !== null) {
-            $path->setValue(null, $originalPath);
-        }
-        $cache->setValue(null, $originalCache);
-        @unlink($file);
-        @rmdir($dir);
-    }
-}
-
 describe('Config::get()', function () {
     it('returns default when key does not exist', function () {
-        withTempConfig(['observers' => ['enabled_in_testing' => true], 'app' => ['port' => 9191]], function () {
+        withTempConfig(['app' => ['in_testing' => true, 'port' => 9191]], function () {
             expect(Config::get('config.missing', 'default_val'))->toBe('default_val');
         });
     });
 
     it('returns nested value by dot notation', function () {
         withTempConfig([
-            'observers' => ['enabled_in_testing' => true],
-            'config'    => ['sleep' => 5],
+            'app' => ['in_testing' => true],
+            'ui'  => ['sleep' => 5],
         ], function () {
-            expect(Config::get('config.sleep', 0))->toBe(5);
+            expect(Config::get('ui.sleep', 0))->toBe(5);
         });
     });
 
     it('returns false in test context when enabled_in_testing is false', function () {
         withTempConfig([
-            'observers' => ['enabled_in_testing' => false],
-            'config'    => ['sleep' => 5],
+            'app' => ['in_testing' => false],
+            'ui'  => ['sleep' => 5],
         ], function () {
             // runningInTest() returns true in phpunit context
-            expect(Config::get('config.sleep', 0))->toBeFalse();
+            expect(Config::get('ui.sleep', 0))->toBeFalse();
+        });
+    });
+
+    it('reads lens setting from the environment when there is no yaml file', function () {
+        $ref   = new ReflectionClass(Config::class);
+        $path  = $ref->getProperty('configFilePath');
+        $cache = $ref->getProperty('cachedContent');
+        $path->setValue(null, sys_get_temp_dir() . '/laradumps-missing-' . uniqid() . '/laradumps.yaml');
+        $cache->setValue(null, null);
+
+        putenv('LARADUMPS_LENS=false');
+
+        try {
+            expect(Config::get('lens.enabled'))->toBeFalse();
+        } finally {
+            putenv('LARADUMPS_LENS');
+        }
+    });
+
+    it('lets an env var override the yaml value', function () {
+        withTempConfig([
+            'app'  => ['in_testing' => true],
+            'lens' => ['enabled' => true],
+        ], function () {
+            putenv('LARADUMPS_LENS=false');
+
+            try {
+                expect(Config::get('lens.enabled'))->toBeFalse();
+            } finally {
+                putenv('LARADUMPS_LENS');
+            }
         });
     });
 
     it('picks up edits to the file in long-lived processes, at most once a second', function () {
-        withTempConfig(['observers' => ['enabled_in_testing' => true, 'cache' => true]], function ($file) {
-            expect(Config::get('observers.cache'))->toBeTrue();
+        withTempConfig(['app' => ['in_testing' => true, 'observers' => ['dump' => true]]], function ($file) {
+            expect(Config::get('app.observers.dump'))->toBeTrue();
 
-            file_put_contents($file, Yaml::dump(['observers' => ['enabled_in_testing' => true, 'cache' => false]]));
-            expect(Config::get('observers.cache'))->toBeTrue();
+            file_put_contents($file, Yaml::dump(['version' => 3, 'app' => ['in_testing' => true, 'observers' => ['dump' => false]]]));
+            expect(Config::get('app.observers.dump'))->toBeTrue();
 
             $checkedAt = new ReflectionProperty(Config::class, 'checkedAt');
             $checkedAt->setValue(null, microtime(true) - 1);
-            expect(Config::get('observers.cache'))->toBeFalse();
+            expect(Config::get('app.observers.dump'))->toBeFalse();
         });
     });
 });
 
 describe('Config::exists()', function () {
     it('returns true when config file exists', function () {
-        withTempConfig(['observers' => ['enabled_in_testing' => true], 'app' => []], function () {
+        withTempConfig(['app' => ['in_testing' => true]], function () {
             expect(Config::exists())->toBeTrue();
         });
     });
@@ -113,17 +111,17 @@ describe('Config::exists()', function () {
 describe('Config::set()', function () {
     it('sets and persists a nested value', function () {
         withTempConfig([
-            'observers' => ['enabled_in_testing' => true],
-            'config'    => ['sleep' => 0],
+            'app' => ['in_testing' => true],
+            'ui'  => ['sleep' => 0],
         ], function () {
-            Config::set('config.sleep', 3);
-            expect(Config::get('config.sleep'))->toBe(3);
+            Config::set('ui.sleep', 3);
+            expect(Config::get('ui.sleep'))->toBe(3);
         });
     });
 
     it('creates intermediate keys when they do not exist', function () {
         withTempConfig([
-            'observers' => ['enabled_in_testing' => true],
+            'app' => ['in_testing' => true],
         ], function () {
             Config::set('new_section.new_key', 'value');
             expect(Config::get('new_section.new_key'))->toBe('value');
@@ -135,21 +133,20 @@ describe('Config::publish()', function () {
     it('returns true and writes project_path on success', function () {
         $srcFile = sys_get_temp_dir() . '/ld_publish_src_' . uniqid() . '.yaml';
         file_put_contents($srcFile, Yaml::dump([
-            'observers' => ['enabled_in_testing' => true],
-            'app'       => ['port' => 9191],
+            'app' => ['in_testing' => true, 'port' => 9191],
         ]));
 
-        withTempConfig(['observers' => ['enabled_in_testing' => true]], function () use ($srcFile) {
+        withTempConfig(['app' => ['in_testing' => true]], function () use ($srcFile) {
             $result = Config::publish('/my/project/', $srcFile);
             expect($result)->toBeTrue();
-            expect(Config::get('app.project_path'))->toBe('/my/project/');
+            expect(Config::get('project.path'))->toBe('/my/project/');
         });
 
         @unlink($srcFile);
     });
 
     it('returns false when source file does not exist', function () {
-        withTempConfig(['observers' => ['enabled_in_testing' => true]], function () {
+        withTempConfig(['app' => ['in_testing' => true]], function () {
             expect(Config::publish('/pwd/', '/non/existent/file.yaml'))->toBeFalse();
         });
     });
@@ -196,7 +193,7 @@ describe('Config::loadConfig() with invalid YAML', function () {
 describe('Config::get() with enabled_in_testing false and missing key', function () {
     it('returns false when key is missing and enabled_in_testing is false', function () {
         withTempConfig([
-            'observers' => ['enabled_in_testing' => false],
+            'app' => ['in_testing' => false],
         ], function () {
             // Key doesn't exist, runningInTest() is true, enabled_in_testing is false
             expect(Config::get('nonexistent.key', 'default'))->toBeFalse();
@@ -207,12 +204,12 @@ describe('Config::get() with enabled_in_testing false and missing key', function
 describe('Config::sync()', function () {
     it('adds keys introduced in the default schema', function () {
         withTempConfig([
-            'observers' => ['enabled_in_testing' => true],
-            'config'    => ['sleep' => 0],
+            'app' => ['in_testing' => true],
+            'ui'  => ['sleep' => 0],
         ], function ($file) {
             $defaults = [
-                'observers'    => ['enabled_in_testing' => false],
-                'config'       => ['sleep' => 0, 'color_in_screen' => false],
+                'app'          => ['in_testing' => false],
+                'ui'           => ['sleep' => 0, 'color_in_screen' => false],
                 'code_snippet' => ['above' => 7, 'below' => 3],
             ];
 
@@ -221,8 +218,8 @@ describe('Config::sync()', function () {
             expect($changed)->toBeTrue();
 
             $written = Yaml::parseFile($file);
-            expect($written['config'])->toHaveKey('color_in_screen')
-                ->and($written['config']['color_in_screen'])->toBeFalse()
+            expect($written['ui'])->toHaveKey('color_in_screen')
+                ->and($written['ui']['color_in_screen'])->toBeFalse()
                 ->and($written)->toHaveKey('code_snippet')
                 ->and($written['code_snippet']['above'])->toBe(7);
         });
@@ -230,13 +227,13 @@ describe('Config::sync()', function () {
 
     it('removes keys that are no longer in the schema (prune)', function () {
         withTempConfig([
-            'observers'        => ['enabled_in_testing' => true],
-            'config'           => ['sleep' => 0, 'legacy_option' => true],
+            'app'              => ['in_testing' => true],
+            'ui'               => ['sleep' => 0, 'legacy_option' => true],
             'obsolete_section' => ['foo' => 'bar'],
         ], function ($file) {
             $defaults = [
-                'observers' => ['enabled_in_testing' => false],
-                'config'    => ['sleep' => 0],
+                'app' => ['in_testing' => false],
+                'ui'  => ['sleep' => 0],
             ];
 
             $changed = Config::sync($defaults);
@@ -244,28 +241,26 @@ describe('Config::sync()', function () {
             expect($changed)->toBeTrue();
 
             $written = Yaml::parseFile($file);
-            expect($written['config'])->not->toHaveKey('legacy_option')
+            expect($written['ui'])->not->toHaveKey('legacy_option')
                 ->and($written)->not->toHaveKey('obsolete_section');
         });
     });
 
     it('preserves values the user already set', function () {
         withTempConfig([
-            'observers' => ['enabled_in_testing' => true, 'queries' => true],
-            'config'    => ['sleep' => 5],
-            'app'       => ['project_path' => '/my/project/'],
+            'app' => ['in_testing' => true, 'project_path' => '/my/project/', 'observers' => ['dump' => true]],
+            'ui'  => ['sleep' => 5],
         ], function ($file) {
             $defaults = [
-                'app'       => ['project_path' => null, 'port' => 9191],
-                'observers' => ['enabled_in_testing' => false, 'queries' => false],
-                'config'    => ['sleep' => 0],
+                'app' => ['in_testing' => false, 'project_path' => null, 'port' => 9191, 'observers' => ['dump' => false]],
+                'ui'  => ['sleep' => 0],
             ];
 
             Config::sync($defaults);
 
             $written = Yaml::parseFile($file);
-            expect($written['config']['sleep'])->toBe(5);          // kept
-            expect($written['observers']['queries'])->toBeTrue();  // kept
+            expect($written['ui']['sleep'])->toBe(5);          // kept
+            expect($written['app']['observers']['dump'])->toBeTrue();  // kept
             expect($written['app']['project_path'])->toBe('/my/project/'); // kept
             expect($written['app']['port'])->toBe(9191);           // added
         });
@@ -273,12 +268,12 @@ describe('Config::sync()', function () {
 
     it('merges nested maps recursively', function () {
         withTempConfig([
-            'observers' => ['enabled_in_testing' => true],
-            'profile'   => ['capture' => ['app' => false]],
+            'app'     => ['in_testing' => true],
+            'profile' => ['capture' => ['app' => false]],
         ], function ($file) {
             $defaults = [
-                'observers' => ['enabled_in_testing' => false],
-                'profile'   => [
+                'app'     => ['in_testing' => false],
+                'profile' => [
                     'auto_middleware' => false,
                     'capture'         => ['app' => true, 'events' => true, 'queries' => true],
                 ],
@@ -294,10 +289,25 @@ describe('Config::sync()', function () {
         });
     });
 
+    it('keeps the entries of a list whose default is empty', function () {
+        withTempConfig([
+            'app'  => ['in_testing' => true],
+            'lens' => ['enabled' => true, 'hosts' => ['shop.local', 'staging.example.com']],
+        ], function ($file) {
+            Config::sync([
+                'app'  => ['in_testing' => false],
+                'lens' => ['enabled' => true, 'hosts' => []],
+            ]);
+
+            expect(Yaml::parseFile($file)['lens']['hosts'])->toBe(['shop.local', 'staging.example.com']);
+        });
+    });
+
     it('returns false and does not rewrite when nothing changed', function () {
         $content = [
-            'observers' => ['enabled_in_testing' => true],
-            'config'    => ['sleep' => 0],
+            'version' => 3,
+            'app'     => ['in_testing' => true],
+            'ui'      => ['sleep' => 0],
         ];
 
         withTempConfig($content, function () use ($content) {
@@ -307,15 +317,16 @@ describe('Config::sync()', function () {
 
     it('falls back to the core defaults when no schema is passed', function () {
         withTempConfig([
-            'observers' => ['enabled_in_testing' => true],
+            'app' => ['in_testing' => true],
         ], function ($file) {
             $changed = Config::sync();
 
             expect($changed)->toBeTrue();
 
             $written = Yaml::parseFile($file);
-            expect($written)->toHaveKeys(['app', 'config', 'observers', 'xdebug', 'code_snippet'])
-                ->and($written['config'])->toHaveKey('color_in_screen');
+            expect($written)->toHaveKeys(['version', 'app', 'project', 'ui', 'xdebug'])
+                ->and($written['app'])->toHaveKey('in_testing')
+                ->and($written['ui'])->toHaveKey('color_in_screen');
         });
     });
 });
@@ -324,9 +335,10 @@ describe('Config::defaults()', function () {
     it('loads the core base schema from the shipped yaml', function () {
         $defaults = Config::defaults();
 
-        expect($defaults)->toHaveKeys(['app', 'config', 'observers', 'xdebug', 'code_snippet'])
-            ->and($defaults['config'])->toHaveKey('color_in_screen')
-            ->and($defaults['config']['color_in_screen'])->toBeFalse();
+        expect($defaults)->toHaveKeys(['version', 'app', 'project', 'ui', 'xdebug'])
+            ->and($defaults)->not->toHaveKey('observers')
+            ->and($defaults['ui'])->toHaveKey('color_in_screen')
+            ->and($defaults['ui']['color_in_screen'])->toBeFalse();
     });
 
     it('points baseConfigPath at an existing yaml file', function () {
@@ -340,13 +352,14 @@ describe('Config::defaults()', function () {
         $original = $prop->getValue();
 
         try {
-            Config::registerDefaults(['observers' => ['dump' => false], 'logs' => ['info' => true]]);
+            Config::registerDefaults(['app' => ['observers' => ['dump' => false]], 'logs' => ['info' => true]]);
 
             $defaults = Config::defaults();
 
             expect($defaults)->toHaveKey('logs')
-                ->and($defaults['observers'])->toHaveKey('dump')
-                ->and($defaults['config'])->toHaveKey('color_in_screen');
+                ->and($defaults['app']['observers'])->toHaveKey('dump')
+                ->and($defaults['app'])->toHaveKey('port')
+                ->and($defaults['ui'])->toHaveKey('color_in_screen');
         } finally {
             $prop->setValue(null, $original);
         }
