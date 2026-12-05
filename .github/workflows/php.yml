@@ -52,5 +52,13 @@ jobs:
         run: composer test:types
         if: runner.os == 'Linux' && matrix.php == '8.3'
 
+      - name: Rector ⚙️
+        run: composer test:rector
+        if: runner.os == 'Linux' && matrix.php == '8.3'
+
+      - name: Type Coverage 🎯
+        run: composer test:type-coverage
+        if: runner.os == 'Linux' && matrix.php == '8.3'
+
       - name: Pest Tests 👨🏻‍🔬
         run: composer test:sqlite
