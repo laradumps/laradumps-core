@@ -2,8 +2,6 @@
 
 namespace LaraDumps\LaraDumpsCore\Actions;
 
-use Symfony\Component\Process\Process;
-
 final class GitDirtyFiles
 {
     /**
@@ -11,37 +9,65 @@ final class GitDirtyFiles
      * Code snippet taken from laravel/pint
      * url: https://github.com/laravel/pint/pull/130
      */
+    /** @return list<string> */
     public static function run(): array
     {
-        $process = new Process(['git', 'status', '--short', '--', '*.php']);
-        $process->run();
+        $null    = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+        $process = @proc_open(['git', 'status', '--short', '--', '*.php'], [1 => ['pipe', 'w'], 2 => ['file', $null, 'w']], $pipes);
 
-        if (!$process->isSuccessful()) {
+        if (!is_resource($process)) {
             return [];
         }
 
-        $output = $process->getOutput();
-        $lines  = (array) preg_split('/\R+/', $output, -1, PREG_SPLIT_NO_EMPTY);
-        $files  = [];
+        $output = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+
+        if (proc_close($process) !== 0) {
+            return [];
+        }
+
+        $lines = preg_split('/\R+/', $output, -1, PREG_SPLIT_NO_EMPTY);
+
+        if ($lines === false) {
+            return [];
+        }
+
+        $files = [];
 
         foreach ($lines as $file) {
-            $file     = strval($file);
-            $fileName = substr($file, 3);
-            $status   = substr($file, 0, 3);
+            $path = self::extractDirtyPath($file);
 
-            if (!empty($status) && str_ends_with($status, ' ')) {
-                $status = trim($status);
-
-                if ($status !== 'D') {
-                    if ($status === 'R') {
-                        $fileName = substr($fileName, strpos($fileName, ' -> ') + 4);
-                    }
-
-                    $files[] = getcwd() . '/' . $fileName;
-                }
+            if ($path !== null) {
+                $files[] = $path;
             }
         }
 
         return $files;
+    }
+
+    private static function extractDirtyPath(string $line): ?string
+    {
+        $fileName = substr($line, 3);
+        $status   = substr($line, 0, 3);
+
+        if ($status === '' || !str_ends_with($status, ' ')) {
+            return null;
+        }
+
+        $status = trim($status);
+
+        if ($status === 'D') {
+            return null;
+        }
+
+        if ($status === 'R') {
+            $arrowPos = strpos($fileName, ' -> ');
+
+            if ($arrowPos !== false) {
+                $fileName = substr($fileName, $arrowPos + 4);
+            }
+        }
+
+        return getcwd() . '/' . $fileName;
     }
 }

@@ -7,7 +7,6 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\{InputArgument, InputInterface};
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Process\Process;
 
 #[AsCommand(
     name: 'init',
@@ -49,15 +48,7 @@ class InitCommand extends Command
         $output->writeln('  ✅  <info>LaraDumps has been successfully configured!</info>');
         $output->writeln('');
 
-        new Process(
-            [
-                'echo',
-                '"laradumps.yaml"',
-                '>>',
-                '.gitignore',
-            ],
-            $pwd
-        );
+        Config::ignoreInGit('laradumps.yaml');
 
         return Command::SUCCESS;
     }

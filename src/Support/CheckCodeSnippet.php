@@ -14,11 +14,12 @@ class CheckCodeSnippet
 
     public int $startLine;
 
-    public function __construct(\splFileInfo $file, int $line)
+    public function __construct(\SplFileInfo $file, int $line)
     {
-        $realPath = isset($_ENV['IGNITION_LOCAL_SITES_PATH'])
-            ? $_ENV['IGNITION_LOCAL_SITES_PATH'] . DIRECTORY_SEPARATOR . str_replace(appBasePath(), '', $file->getRealPath())
-            : $file->getRealPath();
+        $ignitionPath = $_ENV['IGNITION_LOCAL_SITES_PATH'] ?? null;
+        $realPath     = is_string($ignitionPath)
+            ? $ignitionPath . DIRECTORY_SEPARATOR . str_replace(appBasePath(), '', (string) $file->getRealPath())
+            : (string) $file->getRealPath();
 
         $this->line      = $line + 1;
         $this->startLine = max(0, $line - 1);
@@ -31,11 +32,15 @@ class CheckCodeSnippet
     {
         $contents = '';
 
-        if ($fileContents = file($this->file)) {
-            foreach ([$line - 2, $line - 1, $line, $line + 1, $line + 2] as $value) {
-                if (isset($fileContents[$value])) {
-                    $contents .= htmlspecialchars(rtrim($fileContents[$value], "\n\r")) . PHP_EOL;
-                }
+        $fileContents = file($this->file);
+
+        if ($fileContents === false) {
+            return $contents;
+        }
+
+        foreach ([$line - 2, $line - 1, $line, $line + 1, $line + 2] as $value) {
+            if (isset($fileContents[$value])) {
+                $contents .= htmlspecialchars(rtrim($fileContents[$value], "\n\r")) . PHP_EOL;
             }
         }
 

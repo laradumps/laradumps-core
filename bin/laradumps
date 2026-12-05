@@ -3,12 +3,13 @@
 
 if (file_exists(__DIR__ . '/../../../autoload.php')) {
     require_once __DIR__ . '/../../../autoload.php';
-} else if (file_exists(__DIR__ . '/vendor/autoload.php')) {
-    require_once __DIR__ . '/vendor/autoload.php';
+} else if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
+    require_once __DIR__ . '/../vendor/autoload.php';
 }
 
 use LaraDumps\LaraDumpsCore\Commands\CheckCommand;
 use LaraDumps\LaraDumpsCore\Commands\InitCommand;
+use LaraDumps\LaraDumpsCore\Commands\MigrateCommand;
 use Symfony\Component\Console\Application;
 
 $application = new Application('LaraDumps Core', 'v4.0.0');
@@ -17,10 +18,12 @@ if (method_exists($application, 'add')) {
     // Symfony <7
     $application->add(new InitCommand());
     $application->add(new CheckCommand());
+    $application->add(new MigrateCommand());
 } else {
     // Symfony >=8
     $application->addCommand(new InitCommand());
     $application->addCommand(new CheckCommand());
+    $application->addCommand(new MigrateCommand());
 }
 
 $application->run();
