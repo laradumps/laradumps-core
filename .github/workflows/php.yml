@@ -43,22 +43,20 @@ jobs:
           composer update --prefer-stable --no-interaction
 
       - name: Code Style 👨‍🏭
-        run: composer test:pint
-        if: runner.os == 'Linux' && matrix.php == '8.4'
-        env:
-          PHP_CS_FIXER_IGNORE_ENV: 1
+        run: composer test:format
+        if: runner.os == 'Linux' && matrix.php == '8.5'
 
       - name: PHPStan ⚗️
         run: composer test:types
-        if: runner.os == 'Linux' && matrix.php == '8.4'
+        if: runner.os == 'Linux' && matrix.php == '8.5'
 
-      - name: Rector ⚙️
-        run: composer test:rector
-        if: runner.os == 'Linux' && matrix.php == '8.4'
+      - name: Lint ⚙️
+        run: composer test:lint
+        if: runner.os == 'Linux' && matrix.php == '8.5'
 
       - name: Type Coverage 🎯
         run: composer test:type-coverage
-        if: runner.os == 'Linux' && matrix.php == '8.4'
+        if: runner.os == 'Linux' && matrix.php == '8.5'
 
       - name: Pest Tests 👨🏻‍🔬
         run: composer test:sqlite

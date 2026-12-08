@@ -1,0 +1,54 @@
+[extensions]
+pest = "on"
+phpunit = "on"
+carbon = "on"
+
+[format]
+preset = "psr12"
+
+[format.rules]
+"operators/binary-spacing" = { default = "single-space", operators = { "=" = "align-single-space-minimal", "=>" = "align-single-space-minimal" } }
+"statements/declare-equal" = "single"
+"whitespace/no-extra-blank-lines" = true
+"imports/ordered" = true
+"operators/unary-spacing" = true
+"imports/group" = true
+"arrays/indentation" = true
+"arrays/syntax" = "short"
+"classes/member-separation" = { elements = { property = "one", method = "one" } }
+"operators/concat-spacing" = "one"
+"arrays/no-multiline-double-arrow" = true
+"statements/multiline-semicolon" = true
+"statements/no-space-before-semicolon" = true
+"arrays/no-space-around-offset" = true
+"arrays/space-after-comma" = true
+"arrays/trim-spaces" = true
+"arrays/trailing-comma-multiline" = true
+"statements/blank-line-before" = ["break", "continue", "declare", "return", "throw", "try", "continue", "do", "exit", "for", "foreach", "if", "include", "include_once", "require", "require_once"]
+"tags/blank-line-after-opening" = false
+"imports/single-per-statement" = false
+"control-flow/elseif" = false
+
+[lint]
+sets = ["rector/dead-code", "rector/code-quality", "rector/type-declaration", "rector/php-sets"]
+exclude = ["tests"]
+
+[lint.rules]
+"classes/require-member-order" = { order = ["use_trait"] }
+"imports/no-unused" = "error"
+"control-flow/no-useless-return" = "error"
+"dead-code/no-unused-return-type" = "off"
+"operators/prefer-coalesce" = "error"
+"style/prefer-short-ternary" = { all-contexts = true }
+"style/prefer-class-constant" = { namespaced-only = true, checks = ["string-class-name"] }
+"style/no-sleep-wakeup" = "error"
+"refactor/add-override-attribute" = "error"
+"control-flow/no-return-assignment" = { skip-commented = true }
+"style/prefer-empty-string-compare" = { identical-or-greater-only = true }
+"complexity/no-redundant-nullsafe" = "off"
+
+[[lint.overrides]]
+files = ["src"]
+rules = { "arrays/no-implicit-array-creation" = "error", "classes/no-explicit-constructor-call" = "error", "classes/no-static-constructor-call" = "error", "complexity/no-redundant-nullsafe" = "error", "control-flow/no-for-init-overwrite" = "error", "control-flow/no-loop-variable-overwrite" = "error", "functions/require-array-filter-callback" = "error", "functions/require-strict-function-call" = "error", "operators/no-loose-equality" = "error", "style/no-dynamic-method-call" = "error", "style/no-dynamic-method-callable" = "error", "style/no-dynamic-property" = "error", "style/no-dynamic-static-call" = "error", "style/no-dynamic-static-callable" = "error", "style/no-dynamic-static-property" = "error", "style/no-empty" = "error", "style/no-short-ternary" = "error", "style/no-variable-variable" = "error" }
+
+

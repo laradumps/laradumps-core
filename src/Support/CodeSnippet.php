@@ -64,14 +64,21 @@ class CodeSnippet
 
     private function buildTraceContext(mixed $traceItem, ?int $fallbackLine): ?array
     {
-        if (!is_array($traceItem) || !isset($traceItem['file'], $traceItem['line'])) {
+        if (!is_array($traceItem)) {
             return null;
         }
 
-        $traceFile = (string) $traceItem['file'];
-        $traceLine = (int) $traceItem['line'];
-        $func      = isset($traceItem['function']) ? (string) $traceItem['function'] : '';
-        $route     = isset($traceItem['class']) ? ($traceItem['class']) . ':' . $func : $func;
+        $traceFile = $traceItem['file'] ?? null;
+        $traceLine = $traceItem['line'] ?? null;
+
+        if (!is_string($traceFile) || !is_int($traceLine)) {
+            return null;
+        }
+
+        $function = $traceItem['function'] ?? null;
+        $class    = $traceItem['class'] ?? null;
+        $func     = is_string($function) ? $function : '';
+        $route    = is_string($class) ? $class . ':' . $func : $func;
 
         return [
             'file'    => $traceFile,

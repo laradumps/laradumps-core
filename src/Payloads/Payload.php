@@ -55,9 +55,24 @@ abstract class Payload
 
     public function setFrame(array|Frame $frame): void
     {
-        $this->frame = is_array($frame)
-            ? new Frame(file: $frame['file'], lineNumber: $frame['line'], arguments: null, method: $frame['function'] ?? null, class: $frame['class'] ?? null)
-            : $frame;
+        if ($frame instanceof Frame) {
+            $this->frame = $frame;
+
+            return;
+        }
+
+        $file   = $frame['file'] ?? null;
+        $line   = $frame['line'] ?? null;
+        $method = $frame['function'] ?? null;
+        $class  = $frame['class'] ?? null;
+
+        $this->frame = new Frame(
+            file: is_string($file) ? $file : '',
+            lineNumber: is_int($line) ? $line : 0,
+            arguments: null,
+            method: is_string($method) ? $method : null,
+            class: is_string($class) ? $class : null,
+        );
     }
 
     public function setNotificationId(string $id): void
