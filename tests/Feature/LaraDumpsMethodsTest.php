@@ -293,7 +293,6 @@ describe('Colors trait with color_in_screen enabled', function () {
     afterEach(function () {
         $ref   = new ReflectionClass(Config::class);
         $cache = $ref->getProperty('cachedContent');
-        $cache->setAccessible(true);
         $cache->setValue(null, $this->origCache);
     });
 

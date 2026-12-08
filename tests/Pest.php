@@ -18,11 +18,9 @@ function withTempConfig(array $content, callable $fn): void
 
     file_put_contents($file, Yaml::dump(['version' => 3] + $content));
 
-    $ref  = new ReflectionClass(Config::class);
-    $path = $ref->getProperty('configFilePath');
-    $path->setAccessible(true);
+    $ref   = new ReflectionClass(Config::class);
+    $path  = $ref->getProperty('configFilePath');
     $cache = $ref->getProperty('cachedContent');
-    $cache->setAccessible(true);
 
     $originalPath  = $path->isInitialized() ? $path->getValue(null) : null;
     $originalCache = $cache->getValue(null);

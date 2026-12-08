@@ -14,7 +14,7 @@
     <server name="DB_PASSWORD" value=""/>
     <server name="DB_DATABASE" value=":memory:"/>
   </php>
-  <source>
+  <source restrictDeprecations="true">
     <include>
       <directory suffix=".php">./src</directory>
     </include>

@@ -54,9 +54,8 @@ describe('ds() function', function () {
     });
 
     it('sends grouped dumps when config.grouped_dumps is true and multiple args', function () {
-        $ref   = new ReflectionClass(Config::class);
-        $cache = $ref->getProperty('cachedContent');
-        $cache->setAccessible(true);
+        $ref       = new ReflectionClass(Config::class);
+        $cache     = $ref->getProperty('cachedContent');
         $origCache = $cache->getValue(null);
 
         $cache->setValue(null, [
@@ -100,9 +99,8 @@ describe('dsq() function', function () {
     });
 
     it('sends grouped dumps when config.grouped_dumps is true and multiple args', function () {
-        $ref   = new ReflectionClass(Config::class);
-        $cache = $ref->getProperty('cachedContent');
-        $cache->setAccessible(true);
+        $ref       = new ReflectionClass(Config::class);
+        $cache     = $ref->getProperty('cachedContent');
         $origCache = $cache->getValue(null);
 
         $cache->setValue(null, [
@@ -146,7 +144,6 @@ describe('dsd() function', function () {
         
         \$ref = new ReflectionClass(\\LaraDumps\\LaraDumpsCore\\Actions\\Config::class);
         \$cache = \$ref->getProperty('cachedContent');
-        \$cache->setAccessible(true);
         \$cache->setValue(null, [
             'app' => ['in_testing' => true],
             'ui'     => ['grouped_dumps' => true],

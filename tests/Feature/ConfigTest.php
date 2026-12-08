@@ -88,8 +88,6 @@ describe('Config::exists()', function () {
         $ref   = new ReflectionClass(Config::class);
         $path  = $ref->getProperty('configFilePath');
         $cache = $ref->getProperty('cachedContent');
-        $path->setAccessible(true);
-        $cache->setAccessible(true);
 
         $orig      = $path->isInitialized() ? $path->getValue(null) : null;
         $origCache = $cache->getValue(null);
@@ -157,8 +155,6 @@ describe('Config::loadConfig() with invalid YAML', function () {
         $ref   = new ReflectionClass(Config::class);
         $path  = $ref->getProperty('configFilePath');
         $cache = $ref->getProperty('cachedContent');
-        $path->setAccessible(true);
-        $cache->setAccessible(true);
 
         $orig      = $path->isInitialized() ? $path->getValue(null) : null;
         $origCache = $cache->getValue(null);
@@ -346,9 +342,8 @@ describe('Config::defaults()', function () {
     });
 
     it('merges registered defaults on top of the core schema', function () {
-        $ref  = new ReflectionClass(Config::class);
-        $prop = $ref->getProperty('registeredDefaults');
-        $prop->setAccessible(true);
+        $ref      = new ReflectionClass(Config::class);
+        $prop     = $ref->getProperty('registeredDefaults');
         $original = $prop->getValue();
 
         try {
@@ -377,7 +372,6 @@ describe('Config config discovery (traverse-up bound)', function () {
     {
         $ref = new ReflectionClass(Config::class);
         $m   = $ref->getMethod('locateConfigFile');
-        $m->setAccessible(true);
 
         return $m->invoke(null, $startDir);
     }
