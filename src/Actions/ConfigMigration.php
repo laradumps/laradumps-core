@@ -6,7 +6,7 @@ namespace LaraDumps\LaraDumpsCore\Actions;
 
 final class ConfigMigration
 {
-    public const int VERSION = 3;
+    public const int VERSION = 4;
 
     public const array LENS_OBSERVERS = ['gate', 'cache', 'commands', 'scheduled_commands', 'livewire'];
 
@@ -63,7 +63,8 @@ final class ConfigMigration
             return $config;
         }
 
-        $threshold = self::slowThreshold($config);
+        $wasBelowV4 = self::isLegacy($config) || self::isOutdated($config);
+        $threshold  = self::slowThreshold($config);
 
         if (self::isLegacy($config)) {
             $config = ConfigLegacyMigration::migrateLegacy($config);
@@ -71,6 +72,10 @@ final class ConfigMigration
 
         $config = self::migrateLensObservers($config, $threshold);
         $config = self::migrateAppObservers($config);
+
+        if ($wasBelowV4) {
+            $config = self::migrateOfficialPlugins($config);
+        }
 
         $config['version'] = self::VERSION;
         $first             = array_intersect(['version', 'app', 'project', 'ui'], array_keys($config));
@@ -140,6 +145,23 @@ final class ConfigMigration
         }
 
         unset($config['observers']);
+
+        return $config;
+    }
+
+    private static function migrateOfficialPlugins(array $config): array
+    {
+        $app                   = is_array($config['app'] ?? null) ? $config['app'] : [];
+        $appObservers          = is_array($app['observers'] ?? null) ? $app['observers'] : [];
+        $appObservers['brain'] = true;
+        $app['observers']      = $appObservers;
+        $config['app']         = $app;
+
+        $lens                      = is_array($config['lens'] ?? null) ? $config['lens'] : [];
+        $lensObservers             = is_array($lens['observers'] ?? null) ? $lens['observers'] : [];
+        $lensObservers['livewire'] = true;
+        $lens['observers']         = $lensObservers;
+        $config['lens']            = $lens;
 
         return $config;
     }

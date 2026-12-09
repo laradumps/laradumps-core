@@ -29,9 +29,9 @@ $legacy = [
     'xdebug'       => ['client_port' => 9003],
 ];
 
-it('moves every v1 key to its v3 place', function () use ($legacy) {
+it('moves every v1 key to its v4 place', function () use ($legacy) {
     expect(ConfigMigration::migrate($legacy))->toEqual([
-        'version' => 3,
+        'version' => 4,
         'app'     => [
             'dispatcher'    => 'curl',
             'port'          => 9191,
@@ -43,9 +43,10 @@ it('moves every v1 key to its v3 place', function () use ($legacy) {
                 'mail'     => true,
                 'logs'     => ['enabled' => false, 'info' => true, 'vendor' => false],
                 'profiler' => ['enabled' => false, 'auto_middleware' => false, 'capture' => ['app' => true]],
+                'brain'    => true,
             ],
         ],
-        'lens'    => ['enabled' => false, 'slow_query_ms' => 300],
+        'lens'    => ['enabled' => false, 'slow_query_ms' => 300, 'observers' => ['livewire' => true]],
         'xdebug'  => ['client_port' => 9003],
         'project' => ['path' => '/Users/ana/shop/', 'workdir' => '/var/www/html/', 'wsl' => 'wsl+Ubuntu/'],
         'ui'      => [
@@ -63,12 +64,17 @@ it('drops the observers that only feed Lens from a v2 file and keeps jobs and ma
     $config = ['version' => 2, 'observers' => ['queries' => ['enabled' => true, 'explain' => true], 'jobs' => true, 'mail' => false, 'http' => true, 'brain' => true, 'slow_queries' => true, 'logs' => true]];
 
     expect(ConfigMigration::needsMigration($config))->toBeTrue()
-        ->and(ConfigMigration::migrate($config))->toBe(['version' => 3, 'app' => ['observers' => ['jobs' => true, 'mail' => false, 'logs' => true]]])
+        ->and(ConfigMigration::migrate($config))->toBe([
+            'version' => 4,
+            'app'     => ['observers' => ['jobs' => true, 'mail' => false, 'logs' => true, 'brain' => true]],
+            'lens'    => ['observers' => ['livewire' => true]],
+        ])
         ->and(ConfigMigration::describe($config))->toBe([
-            'Upgraded format from v2 to v3',
+            'Upgraded format from v2 to v4',
             'Removed observers.queries, observers.slow_queries, observers.http, observers.brain (Lens records them)',
             'Moved observers.* to app.observers.*',
             'Removed settings observers.queries.explain (Lens has no equivalent)',
+            'Enabled official Lens plugins (app.observers.brain, lens.observers.livewire)',
         ]);
 });
 
@@ -83,13 +89,13 @@ it('moves the v2 observers and in_testing under app, keeping what app.observers 
     $migrated = ConfigMigration::migrate($v2);
 
     expect($migrated)->toBe([
-        'version' => 3,
+        'version' => 4,
         'app'     => [
             'host'       => '127.0.0.1',
-            'observers'  => ['dump' => false, 'logs' => ['enabled' => true, 'info' => false]],
+            'observers'  => ['dump' => false, 'logs' => ['enabled' => true, 'info' => false], 'brain' => true],
             'in_testing' => true,
         ],
-        'lens' => ['enabled' => true],
+        'lens' => ['enabled' => true, 'observers' => ['livewire' => true]],
     ])
         ->and(ConfigMigration::describe($v2))->toContain('Moved observers.* to app.observers.* and observers.in_testing to app.in_testing')
         ->and(ConfigMigration::needsMigration($migrated))->toBeFalse()
@@ -99,7 +105,7 @@ it('moves the v2 observers and in_testing under app, keeping what app.observers 
 it('lists the dropped v4 settings and copies the slow query threshold to lens.slow_query_ms', function () use ($legacy) {
     $migrated = ConfigMigration::migrate($legacy);
 
-    expect($migrated['lens'])->toBe(['enabled' => false, 'slow_query_ms' => 300])
+    expect($migrated['lens'])->toBe(['enabled' => false, 'slow_query_ms' => 300, 'observers' => ['livewire' => true]])
         ->and(ConfigMigration::describe($legacy))->toContain(
             'Removed settings queries.explain, slow_queries.threshold_in_ms (Lens has no equivalent)',
             'Copied slow_queries.threshold_in_ms to lens.slow_query_ms'
@@ -109,7 +115,7 @@ it('lists the dropped v4 settings and copies the slow query threshold to lens.sl
 it('dumps empty lists as [] in the saved yaml', function () {
     $dir = sys_get_temp_dir() . '/ld_core_yaml_' . bin2hex(random_bytes(4));
     mkdir($dir);
-    file_put_contents($dir . '/laradumps.yaml', "version: 3\nlens:\n  hosts: []\n");
+    file_put_contents($dir . '/laradumps.yaml', "version: 4\nlens:\n  hosts: []\n");
     $ref   = new ReflectionClass(Config::class);
     $path  = $ref->getProperty('configFilePath');
     $cache = $ref->getProperty('cachedContent');
@@ -165,9 +171,9 @@ it('reads a v1 file through the v3 keys, and `migrate` rewrites it keeping a bac
         $tester = new CommandTester(new MigrateCommand());
         $tester->execute([]);
         expect($tester->getDisplay())->toContain('laradumps.yaml migrated.')
-            ->and($tester->getDisplay())->toContain('Upgraded format from v1 to v3')
+            ->and($tester->getDisplay())->toContain('Upgraded format from v1 to v4')
             ->and($tester->getDisplay())->toContain('queries.explain')
-            ->and(Yaml::parseFile($file)['version'])->toBe(3)
+            ->and(Yaml::parseFile($file)['version'])->toBe(4)
             ->and(Yaml::parseFile($file . '.bak'))->not->toHaveKey('version')
             ->and(file_get_contents($dir . '/.gitignore'))->toBe("vendor\nlaradumps.yaml\nlaradumps.yaml.bak\n");
 
@@ -203,12 +209,13 @@ it('moves gate, cache, commands and scheduled_commands from observers to lens.ob
 
     $migrated = ConfigMigration::migrate($v2);
 
-    expect($migrated['app']['observers'])->toBe(['dump' => true])
+    expect($migrated['app']['observers'])->toBe(['dump' => true, 'brain' => true])
         ->and($migrated['lens']['observers'])->toBe([
             'gate'               => true,
             'cache'              => false,
             'commands'           => true,
             'scheduled_commands' => false,
+            'livewire'           => true,
         ])
         ->and(ConfigMigration::needsMigration($migrated))->toBeFalse();
 });
@@ -249,12 +256,13 @@ it('migrates retired app observers via the migrate command and reads them throug
             ->and(Config::lensObserver('commands'))->toBeFalse()
             ->and(Config::lensObserver('scheduled_commands'))->toBeFalse()
             ->and(Yaml::parseFile($file))->not->toHaveKey('observers')
-            ->and(Yaml::parseFile($file)['app'])->toBe(['in_testing' => true, 'observers' => ['dump' => false]])
+            ->and(Yaml::parseFile($file)['app'])->toBe(['in_testing' => true, 'observers' => ['dump' => false, 'brain' => true]])
             ->and(Yaml::parseFile($file)['lens']['observers'])->toBe([
                 'gate'               => true,
                 'cache'              => false,
                 'commands'           => false,
                 'scheduled_commands' => false,
+                'livewire'           => true,
             ]);
 
         $tester->execute([]);
@@ -275,7 +283,7 @@ it('reports missing and removed keys via pendingSync without modifying disk', fu
     $file = $dir . '/laradumps.yaml';
     mkdir($dir);
     file_put_contents($file, Yaml::dump([
-        'version' => 3,
+        'version' => 4,
         'stale'   => true,
     ], 4));
 
@@ -287,12 +295,12 @@ it('reports missing and removed keys via pendingSync without modifying disk', fu
     $cache->setValue(null, null);
 
     try {
-        $diff = Config::pendingSync(['version' => 3, 'ui' => ['max_items' => 2500]]);
+        $diff = Config::pendingSync(['version' => 4, 'ui' => ['max_items' => 2500]]);
 
         expect($diff['missing'])->toBe(['ui'])
             ->and($diff['removed'])->toBe(['stale'])
             ->and($diff['legacy'])->toBeFalse()
-            ->and(Yaml::parseFile($file))->toBe(['version' => 3, 'stale' => true]);
+            ->and(Yaml::parseFile($file))->toBe(['version' => 4, 'stale' => true]);
     } finally {
         if ($old[0] !== null) {
             $path->setValue(null, $old[0]);
@@ -301,4 +309,31 @@ it('reports missing and removed keys via pendingSync without modifying disk', fu
         @unlink($file);
         @rmdir($dir);
     }
+});
+
+it('upgrades v3 to v4 flipping explicit brain and livewire false to true while preserving v4 choices', function () {
+    $v3 = [
+        'version' => 3,
+        'app'     => ['observers' => ['dump' => false, 'brain' => false]],
+        'lens'    => ['observers' => ['cache' => false, 'livewire' => false]],
+    ];
+
+    expect(ConfigMigration::needsMigration($v3))->toBeTrue();
+
+    $v4 = ConfigMigration::migrate($v3);
+
+    expect($v4['version'])->toBe(4)
+        ->and($v4['app']['observers']['brain'])->toBeTrue()
+        ->and($v4['lens']['observers']['livewire'])->toBeTrue()
+        ->and($v4['lens']['observers']['cache'])->toBeFalse()
+        ->and(ConfigMigration::needsMigration($v4))->toBeFalse();
+
+    $optedOut = [
+        'version' => 4,
+        'app'     => ['observers' => ['brain' => false]],
+        'lens'    => ['observers' => ['livewire' => false]],
+    ];
+
+    expect(ConfigMigration::needsMigration($optedOut))->toBeFalse()
+        ->and(ConfigMigration::migrate($optedOut))->toBe($optedOut);
 });

@@ -29,6 +29,10 @@ final class ConfigMigrationDescriber
             $changes[] = 'Copied slow_queries.threshold_in_ms to lens.slow_query_ms';
         }
 
+        if ($versionLine !== null) {
+            $changes[] = 'Enabled official Lens plugins (app.observers.brain, lens.observers.livewire)';
+        }
+
         return $changes;
     }
 

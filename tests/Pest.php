@@ -16,7 +16,7 @@ function withTempConfig(array $content, callable $fn): void
     mkdir($dir);
     $file = $dir . '/laradumps.yaml';
 
-    file_put_contents($file, Yaml::dump(['version' => 3] + $content));
+    file_put_contents($file, Yaml::dump(['version' => 4] + $content));
 
     $ref   = new ReflectionClass(Config::class);
     $path  = $ref->getProperty('configFilePath');

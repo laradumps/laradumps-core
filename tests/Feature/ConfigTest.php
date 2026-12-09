@@ -67,7 +67,7 @@ describe('Config::get()', function () {
         withTempConfig(['app' => ['in_testing' => true, 'observers' => ['dump' => true]]], function ($file) {
             expect(Config::get('app.observers.dump'))->toBeTrue();
 
-            file_put_contents($file, Yaml::dump(['version' => 3, 'app' => ['in_testing' => true, 'observers' => ['dump' => false]]]));
+            file_put_contents($file, Yaml::dump(['version' => 4, 'app' => ['in_testing' => true, 'observers' => ['dump' => false]]]));
             expect(Config::get('app.observers.dump'))->toBeTrue();
 
             $checkedAt = new ReflectionProperty(Config::class, 'checkedAt');
@@ -301,7 +301,7 @@ describe('Config::sync()', function () {
 
     it('returns false and does not rewrite when nothing changed', function () {
         $content = [
-            'version' => 3,
+            'version' => 4,
             'app'     => ['in_testing' => true],
             'ui'      => ['sleep' => 0],
         ];
