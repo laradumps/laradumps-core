@@ -3,7 +3,7 @@ app:
     host: 127.0.0.1
     fallback_host: host.docker.internal
     port: 9191
-    token: '123456' # the app's default (Settings → Integrations → Server token). Change it in both for more security.
+    token: '123456' # the app's default (Settings → Integrations → Server token). It works only from the same machine or Docker: set your own in both for a VM or another host.
     in_testing: false
 project:
     path:
