@@ -81,3 +81,13 @@ it('sends what every item shares once on the frame', function () {
         ->and($frame['items'][0])->toBe(['id' => 'a', 'type' => 'dump', 'ctx' => ['user' => 1], 'body' => []])
         ->and($frame['items'][1])->not->toHaveKey('trace');
 });
+
+it('sends the v5 short type names, with a kind where two v4 types share one', function () {
+    $types = ['log_application', 'jobs', 'time_track', 'validate', 'json_validate', 'mailable', 'mail', 'dump'];
+    $frame = Envelope::frame(array_map(fn (string $type): array => ['id' => $type, 'type' => $type, 'body' => ['a' => 1]], $types));
+
+    expect(array_column($frame['items'], 'type'))->toBe(['log', 'job', 'time', 'check', 'check', 'mail', 'mail', 'dump'])
+        ->and(array_column(array_column($frame['items'], 'body'), 'kind'))->toBe(['contains', 'json', 'mailable'])
+        ->and($frame['items'][3]['body'])->toBe(['kind' => 'contains', 'a' => 1])
+        ->and($frame['items'][6]['body'])->toBe(['a' => 1]);
+});

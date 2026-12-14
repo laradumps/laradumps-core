@@ -17,10 +17,19 @@ final class Envelope
 
     private const array SHARED = ['trace', 'job', 'ctx'];
 
+    private const array WIRE_TYPES = [
+        'log_application' => ['log', null],
+        'jobs'            => ['job', null],
+        'time_track'      => ['time', null],
+        'validate'        => ['check', 'contains'],
+        'json_validate'   => ['check', 'json'],
+        'mailable'        => ['mail', 'mailable'],
+    ];
+
     /** @param array<array<mixed>> $items */
     public static function frame(array $items, string $client = self::CLIENT): array
     {
-        $items = array_values($items);
+        $items = array_map(self::wire(...), array_values($items));
         $frame = ['v' => self::VERSION, 'client' => $client, 'project' => self::project()];
 
         foreach (self::SHARED as $key) {
@@ -37,6 +46,27 @@ final class Envelope
         }
 
         return $frame + ['items' => $items];
+    }
+
+    /**
+     * @param array<mixed> $item
+     * @return array<mixed>
+     */
+    private static function wire(array $item): array
+    {
+        [$type, $kind] = self::WIRE_TYPES[is_string($item['type'] ?? null) ? $item['type'] : ''] ?? [null, null];
+
+        if ($type === null) {
+            return $item;
+        }
+
+        $item['type'] = $type;
+
+        if ($kind !== null) {
+            $item['body'] = ['kind' => $kind] + (is_array($item['body'] ?? null) ? $item['body'] : []);
+        }
+
+        return $item;
     }
 
     /** What the app needs to open files of this project: path, workdir, wsl, separator. */
