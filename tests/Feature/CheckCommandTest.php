@@ -1,6 +1,6 @@
 <?php
 
-use LaraDumps\LaraDumpsCore\Commands\CheckCommand;
+use LaraDumps\LaraDumpsCore\Commands\{CheckCommand, CheckFileScanner};
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -161,4 +161,39 @@ it('check command with custom extensions works properly', function () {
             '{{ds(\'this is a twig function to check!\')',
         )
         ->toContain('ERROR - Found 7 errors / 3 files');
+});
+
+it('scans only visible files with the given extensions and skips ignored directories', function () {
+    $root = sys_get_temp_dir() . '/laradumps-check-' . uniqid();
+
+    foreach (['app/Http', 'app/.git', 'app/node_modules', 'app/CVS', 'outside'] as $folder) {
+        mkdir("{$root}/{$folder}", recursive: true);
+    }
+
+    foreach (['app/Found.php', 'app/Http/Deep.php', 'app/view.twig', 'app/.hidden.php', 'app/.git/Hook.php', 'app/node_modules/Package.php', 'app/CVS/Old.php', 'outside/Linked.php'] as $path) {
+        file_put_contents("{$root}/{$path}", "<?php\nds('{$path}');\n");
+    }
+
+    symlink("{$root}/outside", "{$root}/app/linked");
+
+    try {
+        $files = array_map(
+            fn (SplFileInfo $file): string => $file->getFilename(),
+            CheckFileScanner::findFiles(["{$root}/app"], ['php']),
+        );
+
+        expect($files)->toEqualCanonicalizing(['Found.php', 'Deep.php'])
+            ->and(CheckFileScanner::findFiles(["{$root}/{app,outside}"], ['php', 'twig']))->toHaveCount(4)
+            ->and(fn () => CheckFileScanner::findFiles(["{$root}/missing"], ['php']))
+            ->toThrow(InvalidArgumentException::class, 'directory does not exist');
+    } finally {
+        exec('rm -rf ' . escapeshellarg($root));
+    }
+});
+
+it('asks for a folder when "dir" has only separators', function () {
+    $commandTester = startCommandApplication(['--dir' => ' , ']);
+
+    expect(stripAnsiColors($commandTester->getDisplay()))->toContain('Whoops. Specify the folders')
+        ->and($commandTester->getStatusCode())->toBe(1);
 });

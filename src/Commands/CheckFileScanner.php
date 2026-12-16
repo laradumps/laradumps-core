@@ -5,26 +5,64 @@ declare(strict_types = 1);
 namespace LaraDumps\LaraDumpsCore\Commands;
 
 use LaraDumps\LaraDumpsCore\Support\CheckCodeSnippet;
-use Symfony\Component\Finder\Finder;
 
 final class CheckFileScanner
 {
+    private const array IGNORED_DIRECTORIES = ['node_modules', '_svn', 'CVS', '_darcs'];
+
     /**
      * @param  list<string>  $directories
      * @param  list<string>  $extensions
+     * @return list<\SplFileInfo>
      */
-    public static function buildFinder(array $directories, array $extensions): Finder
+    public static function findFiles(array $directories, array $extensions): array
     {
-        $finder = (new Finder())->files()
-            ->ignoreVCS(true)
-            ->exclude('node_modules')
-            ->in($directories);
+        $files = [];
 
-        foreach ($extensions as $extension) {
-            $finder->name('*.' . $extension);
+        foreach (array_merge(...array_map(self::resolveDirectory(...), $directories)) as $directory) {
+            $tree = new \RecursiveCallbackFilterIterator(
+                new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+                static fn (\SplFileInfo $entry): bool => !str_starts_with($entry->getFilename(), '.')
+                    && (!$entry->isDir() || !in_array($entry->getFilename(), self::IGNORED_DIRECTORIES, true)),
+            );
+
+            /** @var \SplFileInfo $file */
+            foreach (new \RecursiveIteratorIterator($tree) as $file) {
+                if ($file->isFile() && self::hasExtension($file->getFilename(), $extensions)) {
+                    $files[] = $file;
+                }
+            }
         }
 
-        return $finder;
+        return $files;
+    }
+
+    /** @return list<string> */
+    private static function resolveDirectory(string $directory): array
+    {
+        if (is_dir($directory)) {
+            return [$directory];
+        }
+
+        $matches = glob($directory, GLOB_ONLYDIR | (defined('GLOB_BRACE') ? GLOB_BRACE : 0));
+
+        if ($matches === false || $matches === []) {
+            throw new \InvalidArgumentException(sprintf('The "%s" directory does not exist.', $directory));
+        }
+
+        return $matches;
+    }
+
+    /** @param list<string> $extensions */
+    private static function hasExtension(string $filename, array $extensions): bool
+    {
+        foreach ($extensions as $extension) {
+            if (fnmatch('*.' . $extension, $filename)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

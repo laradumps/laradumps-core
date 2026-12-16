@@ -53,7 +53,7 @@ class CheckCommand extends Command
         $output->writeln('');
         $dirOption = $this->stringOption($input, 'dir');
 
-        if ($dirOption === '') {
+        if ($this->prepareCsvPaths($input, 'dir') === []) {
             $output->writeln(' 👋️ <error>Whoops. Specify the folders you need to search in --dir option in the comma separated</error>');
             $output->writeln('');
 
@@ -92,8 +92,8 @@ class CheckCommand extends Command
 
         $extOption      = $this->stringOption($input, 'extension');
         $extensions     = $extOption !== '' ? explode(',', $extOption) : ['php'];
-        $finder         = CheckFileScanner::buildFinder($this->prepareCsvPaths($input, 'dir'), $extensions);
-        $totalCount     = $dirtyFiles !== [] ? count($dirtyFiles) : $finder->count();
+        $files          = CheckFileScanner::findFiles($this->prepareCsvPaths($input, 'dir'), $extensions);
+        $totalCount     = $dirtyFiles !== [] ? count($dirtyFiles) : count($files);
         $progressBar    = new ProgressBar($output, $totalCount);
         $filesToIgnore  = $this->prepareCsvPaths($input, 'ignore-files');
         $textToIgnore   = $this->prepareTextToIgnore($input);
@@ -101,12 +101,13 @@ class CheckCommand extends Command
         $stopOnFailure  = boolval($input->getArgument('stop-on-failure'));
 
         $output->writeln('');
-        $matches = $this->collectMatches($finder, $dirtyFiles, $filesToIgnore, $textToIgnore, $searchPatterns, $stopOnFailure, $progressBar);
+        $matches = $this->collectMatches($files, $dirtyFiles, $filesToIgnore, $textToIgnore, $searchPatterns, $stopOnFailure, $progressBar);
 
         return $this->renderResult($output, $matches, $progressBar, $startTime);
     }
 
     /**
+     * @param  list<\SplFileInfo>  $files
      * @param  list<string>  $dirtyFiles
      * @param  list<string>  $filesToIgnore
      * @param  list<string>  $textToIgnore
@@ -114,7 +115,7 @@ class CheckCommand extends Command
      * @return list<CheckCodeSnippet>
      */
     private function collectMatches(
-        \Symfony\Component\Finder\Finder $finder,
+        array $files,
         array $dirtyFiles,
         array $filesToIgnore,
         array $textToIgnore,
@@ -124,7 +125,7 @@ class CheckCommand extends Command
     ): array {
         $matches = [];
 
-        foreach ($finder as $file) {
+        foreach ($files as $file) {
             $found   = CheckFileScanner::scanFile($file, $dirtyFiles, $filesToIgnore, $textToIgnore, $searchPatterns, $stopOnFailure, $progressBar->advance(...));
             $matches = [...$matches, ...$found];
 
