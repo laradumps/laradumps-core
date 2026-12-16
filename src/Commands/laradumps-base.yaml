@@ -14,6 +14,7 @@ ui:
     auto_launch: false
     raise_app: false
     grouped_dumps: false
+    group_repeats: true
     color_in_screen: false
     max_items: 2500
     max_string: 50000

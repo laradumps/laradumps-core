@@ -31,6 +31,8 @@ class Curl implements PayloadSenderInterface
     /** Whether the last dispatch failed at the transport level (refused, timeout, DNS), not on the answer. */
     protected bool $unreachable = false;
 
+    protected ?object $answer = null;
+
     private ?string $primaryUrl = null;
 
     private ?string $secondaryUrl = null;
@@ -57,13 +59,23 @@ class Curl implements PayloadSenderInterface
             return false;
         }
 
-        $json = json_encode(Envelope::frame($payloads), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        $frame = Repeats::shrink($payloads);
 
-        if (!is_string($json)) {
+        if (!$this->send($frame['items'])) {
             return false;
         }
 
-        return $this->post($json);
+        $resend = Repeats::answer($this->answer, $frame['pending']);
+
+        return $resend === [] || $this->send($resend);
+    }
+
+    /** @param list<array<mixed>> $items */
+    private function send(array $items): bool
+    {
+        $json = json_encode(Envelope::frame($items), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+
+        return is_string($json) && $this->post($json);
     }
 
     private function post(string $json): bool
@@ -100,6 +112,7 @@ class Curl implements PayloadSenderInterface
         self::$ignorePrimary = false;
         self::$downUntil     = 0;
         self::$outdatedApp   = false;
+        RepeatStore::reset();
 
         if (is_file(self::outdatedFlag())) {
             unlink(self::outdatedFlag());
@@ -147,13 +160,19 @@ class Curl implements PayloadSenderInterface
 
         $this->unreachable = curl_errno($ch) !== 0;
         $this->notFound    = curl_getinfo($ch, CURLINFO_RESPONSE_CODE) === 404;
+        $this->answer      = null;
 
         if ($response === false || $response === '') {
             return false;
         }
 
-        /** @var object $result */
         $result = json_decode($response);
+
+        if (!$result instanceof \stdClass) {
+            return false;
+        }
+
+        $this->answer = $result;
 
         // `accepted` also comes on a 422: the app is up, only that item was rejected.
         return isset($result->accepted);
