@@ -337,3 +337,26 @@ it('upgrades v3 to v4 flipping explicit brain and livewire false to true while p
     expect(ConfigMigration::needsMigration($optedOut))->toBeFalse()
         ->and(ConfigMigration::migrate($optedOut))->toBe($optedOut);
 });
+
+it('matches every shared yaml migration contract fixture with the desktop app', function () {
+    $fixturesDir = dirname(__DIR__, 3) . '/app/src/shared/contract/fixtures/yaml-migration';
+
+    if (!is_dir($fixturesDir)) {
+        $this->markTestSkipped('Shared app yaml-migration fixtures directory not found next to laradumps-core.');
+    }
+
+    $inputs = glob($fixturesDir . '/*.input.yaml') ?: [];
+    sort($inputs);
+
+    expect($inputs)->not->toBeEmpty();
+
+    foreach ($inputs as $inputPath) {
+        $expectedPath = str_replace('.input.yaml', '.expected.yaml', $inputPath);
+        $input        = Yaml::parseFile($inputPath);
+        $expected     = Yaml::parseFile($expectedPath);
+
+        expect(ConfigMigration::migrate($input))->toBe($expected, basename($inputPath))
+            ->and(ConfigMigration::needsMigration($expected))->toBeFalse(basename($expectedPath))
+            ->and(ConfigMigration::migrate($expected))->toBe($expected, basename($expectedPath));
+    }
+});
