@@ -63,7 +63,7 @@ it('keeps the local app while the registered adapter is not configured', functio
 });
 
 it('uses the registered adapter only when the local app does not answer', function () {
-    $sent = [];
+    $sent   = [];
     $remote = fakeRemote($sent);
     Dispatcher::useRemote(fn (): RemoteAdapter => $remote);
 

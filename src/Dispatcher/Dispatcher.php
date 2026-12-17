@@ -89,7 +89,7 @@ class Dispatcher
 
     public function sender(): PayloadSenderInterface
     {
-        $remote = self::$remote !== null ? (self::$remote)() : null;
+        $remote = self::$remote instanceof Closure ? (self::$remote)() : null;
 
         return $remote ?? new Curl();
     }
