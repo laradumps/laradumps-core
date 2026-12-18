@@ -4,12 +4,13 @@ namespace LaraDumps\LaraDumpsCore;
 
 use Closure;
 use LaraDumps\LaraDumpsCore\Actions\{Config, Support, VariableParser, WireEncoder};
-use LaraDumps\LaraDumpsCore\Dispatcher\{Buffer, Capture, Dispatcher};
+use LaraDumps\LaraDumpsCore\Dispatcher\{Buffer, Capture, Curl, Dispatcher, Pause};
 use LaraDumps\LaraDumpsCore\Payloads\{
     BenchmarkPayload,
     ClearPayload,
     DumpPayload,
     GroupedDumpPayload,
+    ItemPayload,
     JsonPayload,
     PatchPayload,
     Payload,
@@ -90,13 +91,7 @@ class LaraDumps
         LaraDumps::macosAutoLaunch();
 
         if ($withFrame) {
-            $backtrace = Backtrace::create();
-            $backtrace = $backtrace->applicationPath(appBasePath());
-            $frame     = $this->parseFrame($backtrace);
-
-            if ($frame instanceof Frame) {
-                $payload->setFrame($frame);
-            }
+            $this->attachFrame($payload);
         }
 
         $payload->setNotificationId($this->notificationId);
@@ -120,6 +115,53 @@ class LaraDumps
         $this->dispatchPayload($payload);
 
         return $payload;
+    }
+
+    private function attachFrame(Payload $payload): void
+    {
+        $backtrace = Backtrace::create();
+        $backtrace = $backtrace->applicationPath(appBasePath());
+        $frame     = $this->parseFrame($backtrace);
+
+        if ($frame instanceof Frame) {
+            $payload->setFrame($frame);
+        }
+    }
+
+    /**
+     * Stops here until you press Continue on the card in the desktop app, or until `$timeout` seconds pass.
+     * Goes on at once when the app is closed or does not answer, and never pauses in tests. Only the local app
+     * can pause: a dump that goes to LaraDumps Cloud does not.
+     *
+     * @api
+     */
+    public function pause(int $timeout = Pause::DEFAULT_TIMEOUT): self
+    {
+        $this->flush();
+        Buffer::flush();
+
+        LaraDumps::macosAutoLaunch();
+
+        $timeout = Pause::timeout($timeout);
+        $lock    = Uuid::v4();
+        $payload = new ItemPayload('pause', ['lock' => $lock, 'timeout' => $timeout]);
+
+        $this->attachFrame($payload);
+        $payload->setNotificationId($this->notificationId);
+
+        $sender = $this->pauseSender();
+
+        if ($sender->handle($this->item($payload))) {
+            Pause::wait($sender, $lock, $timeout);
+        }
+
+        return $this;
+    }
+
+    /** The local app; overridden in tests. */
+    protected function pauseSender(): Curl
+    {
+        return Curl::make();
     }
 
     /** Sends the held dump. Runs when the chain ends (destructor), before the next send, and before die(). */

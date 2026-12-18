@@ -106,6 +106,65 @@ class Curl implements PayloadSenderInterface
         return false;
     }
 
+    /**
+     * Whether the app still holds a `ds()->pause()` lock: true while paused, false once the user pressed Continue,
+     * the lock timed out or the app does not know it, null when the app could not be asked.
+     */
+    public function lockActive(string $lock): ?bool
+    {
+        if (preg_match('/^[A-Za-z0-9-]{8,64}$/', $lock) !== 1) {
+            return false;
+        }
+
+        $base = self::$ignorePrimary ? $this->getSecondaryUrl() : $this->getPrimaryUrl();
+        $url  = substr($base, 0, -strlen(self::RESOURCE)) . '/v5/locks/' . $lock;
+
+        $answer = $this->fetch($url);
+
+        if ($answer === null) {
+            return null;
+        }
+
+        return ($answer['active'] ?? false) === true;
+    }
+
+    /**
+     * GET for the lock endpoint. Returns the decoded answer, [] for a 404 (an app without locks, or a lock it
+     * does not hold), or null when the request failed.
+     *
+     * @param  non-empty-string  $url
+     * @return null|array<mixed>
+     */
+    protected function fetch(string $url): ?array
+    {
+        $ch = curl_init();
+
+        curl_setopt_array($ch, [
+            CURLOPT_URL               => $url,
+            CURLOPT_HTTPGET           => true,
+            CURLOPT_RETURNTRANSFER    => true,
+            CURLOPT_HTTPHEADER        => $this->headers(),
+            CURLOPT_TIMEOUT           => self::TIMEOUT,
+            CURLOPT_CONNECTTIMEOUT_MS => self::CONNECT_TIMEOUT_MS,
+        ]);
+
+        /** @var string|false $response */
+        $response = curl_exec($ch);
+        $status   = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+
+        if ($response === false || curl_errno($ch) !== 0) {
+            return null;
+        }
+
+        if ($status === 404) {
+            return [];
+        }
+
+        $decoded = json_decode($response, true);
+
+        return $status === 200 && is_array($decoded) ? $decoded : null;
+    }
+
     /** @api */
     public static function reset(): void
     {
