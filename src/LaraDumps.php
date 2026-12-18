@@ -130,8 +130,8 @@ class LaraDumps
 
     /**
      * Stops here until you press Continue on the card in the desktop app, or until `$timeout` seconds pass.
-     * Goes on at once when the app is closed or does not answer, and never pauses in tests. Only the local app
-     * can pause: a dump that goes to LaraDumps Cloud does not.
+     * Goes on at once when the app is closed or does not answer, and never pauses in tests. Only the app on this
+     * machine can pause.
      *
      * @api
      */
