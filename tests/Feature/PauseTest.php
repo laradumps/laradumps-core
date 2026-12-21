@@ -48,8 +48,8 @@ function pausing(Curl $curl): LaraDumps
 
 beforeEach(function () {
     Curl::reset();
-    $this->slept = 0;
-    $this->now   = 1000.0;
+    $this->slept  = 0;
+    $this->now    = 1000.0;
     Pause::$clock = fn (): float => $this->now;
     Pause::$sleep = function (int $ms) {
         $this->slept += $ms;
