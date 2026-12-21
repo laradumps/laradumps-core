@@ -14,13 +14,18 @@ afterEach(function () {
 });
 
 /** Curl that counts sends; `$refused` sends to a closed local port (real transport failure), otherwise fakes a bad answer. */
-function countingCurl(bool $refused = true): Curl
+function countingCurl(bool $refused = true, bool $nativeDesktop = false): Curl
 {
-    return new class ($refused) extends Curl {
+    return new class ($refused, $nativeDesktop) extends Curl {
         public int $calls = 0;
 
-        public function __construct(private bool $refused)
+        public function __construct(private bool $refused, private bool $nativeDesktop)
         {
+        }
+
+        protected function osFamily(): string
+        {
+            return $this->nativeDesktop ? 'Darwin' : 'Linux';
         }
 
         public function dispatch(string $url, string $payloadString): bool
@@ -38,37 +43,48 @@ function countingCurl(bool $refused = true): Curl
     };
 }
 
+function withDockerFallback(callable $fn): void
+{
+    withTempConfig(['app' => ['in_testing' => true, 'fallback_host' => 'host.docker.internal']], $fn);
+}
+
 it('stops sending once no host is reachable, so a closed app costs one attempt and not one per dump', function () {
-    $curl = countingCurl();
+    withDockerFallback(function () {
+        $curl = countingCurl();
 
-    $start = microtime(true);
+        $start = microtime(true);
 
-    for ($i = 0; $i < 50; $i++) {
-        expect($curl->handle(['i' => $i]))->toBeFalse();
-    }
+        for ($i = 0; $i < 50; $i++) {
+            expect($curl->handle(['i' => $i]))->toBeFalse();
+        }
 
-    expect($curl->calls)->toBe(2) // primary and secondary, once
-        ->and(microtime(true) - $start)->toBeLessThan(0.2);
+        expect($curl->calls)->toBe(2) // primary and secondary, once
+            ->and(microtime(true) - $start)->toBeLessThan(0.2);
+    });
 });
 
 it('tries again after the retry window', function () {
-    $curl = countingCurl();
+    withDockerFallback(function () {
+        $curl = countingCurl();
 
-    $curl->handle([]);
-    (new ReflectionProperty(Curl::class, 'downUntil'))->setValue(null, time() - 1);
-    $curl->handle([]);
+        $curl->handle([]);
+        (new ReflectionProperty(Curl::class, 'downUntil'))->setValue(null, time() - 1);
+        $curl->handle([]);
 
-    expect($curl->calls)->toBe(4);
+        expect($curl->calls)->toBe(4);
+    });
 });
 
 it('keeps sending when the app answers, even with a bad answer', function () {
-    $curl = countingCurl(refused: false);
+    withDockerFallback(function () {
+        $curl = countingCurl(refused: false);
 
-    for ($i = 0; $i < 3; $i++) {
-        $curl->handle([]);
-    }
+        for ($i = 0; $i < 3; $i++) {
+            $curl->handle([]);
+        }
 
-    expect($curl->calls)->toBe(6);
+        expect($curl->calls)->toBe(6);
+    });
 });
 
 it('tells once that an app without /v5/ingest is too old, and sends nothing else', function () {
@@ -139,4 +155,30 @@ it('does not try the app in tests unless something asks to send', function () {
 
     expect($curl->handle(['i' => 2]))->toBeFalse()
         ->and($curl->calls)->toBeGreaterThan(0);
+});
+
+it('skips the Docker host on macOS and Windows PHP, where the app answers on 127.0.0.1', function () {
+    $attempts = function (string $fallback, bool $nativeDesktop): int {
+        $calls = 0;
+        withTempConfig(['app' => ['in_testing' => true, 'fallback_host' => $fallback]], function () use ($nativeDesktop, &$calls) {
+            Curl::reset();
+            $curl = countingCurl(nativeDesktop: $nativeDesktop);
+            $curl->handle([]);
+            $curl->handle([]);
+            $calls = $curl->calls;
+        });
+
+        return $calls;
+    };
+
+    expect($attempts('host.docker.internal', nativeDesktop: true))->toBe(1)
+        ->and($attempts('host.docker.internal', nativeDesktop: false))->toBe(2)
+        ->and($attempts('192.168.1.20', nativeDesktop: true))->toBe(2)
+        ->and($attempts('', nativeDesktop: false))->toBe(1);
+});
+
+it('keeps the Docker host for PHP in Linux, where containers, VMs and WSL need it', function () {
+    expect(LaraDumps\LaraDumpsCore\Dispatcher\FallbackHost::usable('host.docker.internal', 'Linux'))->toBeTrue()
+        ->and(LaraDumps\LaraDumpsCore\Dispatcher\FallbackHost::usable('host.docker.internal', 'Windows'))->toBeFalse()
+        ->and(LaraDumps\LaraDumpsCore\Dispatcher\FallbackHost::usable(null, 'Linux'))->toBeFalse();
 });

@@ -91,7 +91,7 @@ class Curl implements PayloadSenderInterface
             $this->warnOutdatedApp();
         }
 
-        if ($this->dispatch($this->getSecondaryUrl(), $json)) {
+        if (FallbackHost::usable(Config::get('app.fallback_host'), $this->osFamily()) && $this->dispatch($this->getSecondaryUrl(), $json)) {
             self::$ignorePrimary = true;
 
             return true;
@@ -249,6 +249,11 @@ class Curl implements PayloadSenderInterface
         $token = is_string($token) || is_int($token) ? (string) $token : '';
 
         return ['Content-Type: application/json', 'X-LaraDumps-Token: ' . ($token !== '' ? $token : self::DEFAULT_TOKEN)];
+    }
+
+    protected function osFamily(): string
+    {
+        return PHP_OS_FAMILY;
     }
 
     /** @return non-empty-string */
