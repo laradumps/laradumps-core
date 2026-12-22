@@ -229,7 +229,7 @@ class Config
         $defaults ??= self::defaults();
 
         $current    = self::loadConfig();
-        $reconciled = ConfigStoreHelper::reconcile($defaults, $current);
+        $reconciled = ConfigStoreHelper::keepLensPlugins(ConfigStoreHelper::reconcile($defaults, $current), $current);
 
         if ($reconciled === $current && !self::$legacyOnDisk) {
             return false;
@@ -256,7 +256,7 @@ class Config
 
         return [
             'missing' => ConfigStoreHelper::diffKeys($defaults, $current),
-            'removed' => ConfigStoreHelper::diffKeys($current, $defaults),
+            'removed' => ConfigStoreHelper::diffKeys($current, ConfigStoreHelper::keepLensPlugins($defaults, $current)),
             'legacy'  => self::$legacyOnDisk,
         ];
     }

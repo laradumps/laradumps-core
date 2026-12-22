@@ -156,6 +156,24 @@ final class ConfigStoreHelper
     }
 
     /**
+     * Lens plugins save their switch in `lens.observers`, and no default lists them.
+     *
+     * @param  array<mixed>  $config
+     * @param  array<mixed>  $current
+     * @return array<mixed>
+     */
+    public static function keepLensPlugins(array $config, array $current): array
+    {
+        $lens     = (array) ($config['lens'] ?? []);
+        $saved    = (array) ($current['lens'] ?? []);
+        $switches = array_filter((array) ($saved['observers'] ?? []), is_bool(...));
+
+        return $lens === [] || $switches === []
+            ? $config
+            : self::setNested($config, ['lens', 'observers'], (array) ($lens['observers'] ?? []) + $switches);
+    }
+
+    /**
      * @param  array<mixed>  $content
      * @param  non-empty-list<string>  $keys
      * @return array<mixed>
