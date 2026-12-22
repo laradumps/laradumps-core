@@ -182,3 +182,23 @@ it('keeps the Docker host for PHP in Linux, where containers, VMs and WSL need i
         ->and(LaraDumps\LaraDumpsCore\Dispatcher\FallbackHost::usable('host.docker.internal', 'Windows'))->toBeFalse()
         ->and(LaraDumps\LaraDumpsCore\Dispatcher\FallbackHost::usable(null, 'Linux'))->toBeFalse();
 });
+
+it('talks to the app directly even when the environment sets a proxy', function () {
+    $server = stream_socket_server('tcp://127.0.0.1:0');
+    $proxy  = 'http://' . stream_socket_get_name($server, false);
+    $before = getenv('http_proxy');
+
+    putenv('http_proxy=' . $proxy);
+
+    try {
+        (new Curl())->dispatch('http://203.0.113.1:9191/v5/ingest', '{}');
+
+        $read = [$server];
+        $none = null;
+
+        expect(stream_select($read, $none, $none, 0))->toBe(0);
+    } finally {
+        putenv($before === false ? 'http_proxy' : 'http_proxy=' . $before);
+        fclose($server);
+    }
+});

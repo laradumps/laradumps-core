@@ -146,6 +146,7 @@ class Curl implements PayloadSenderInterface
             CURLOPT_HTTPHEADER        => $this->headers(),
             CURLOPT_TIMEOUT           => self::TIMEOUT,
             CURLOPT_CONNECTTIMEOUT_MS => self::CONNECT_TIMEOUT_MS,
+            CURLOPT_PROXY             => '',
         ]);
 
         /** @var string|false $response */
@@ -212,6 +213,7 @@ class Curl implements PayloadSenderInterface
             CURLOPT_HTTPHEADER        => $this->headers(),
             CURLOPT_TIMEOUT           => self::TIMEOUT,
             CURLOPT_CONNECTTIMEOUT_MS => self::CONNECT_TIMEOUT_MS,
+            CURLOPT_PROXY             => '',
         ]);
 
         /** @var string|false $response */
