@@ -299,6 +299,17 @@ describe('Config::sync()', function () {
         });
     });
 
+    it('keeps the switches of Lens plugins, which no default lists', function () {
+        $defaults = ['version' => 4, 'app' => ['in_testing' => true], 'lens' => ['observers' => ['queries' => true]]];
+        $current  = ['app' => ['in_testing' => true], 'lens' => ['observers' => ['permissions' => true, 'acme' => false], 'old' => 1]];
+
+        withTempConfig($current, function ($file) use ($defaults) {
+            expect(Config::pendingSync($defaults))->toBe(['missing' => ['lens.observers.queries'], 'removed' => ['lens.old'], 'legacy' => false])
+                ->and(Config::sync($defaults))->toBeTrue()
+                ->and(Yaml::parseFile($file)['lens'])->toBe(['observers' => ['queries' => true, 'permissions' => true, 'acme' => false]]);
+        });
+    });
+
     it('returns false and does not rewrite when nothing changed', function () {
         $content = [
             'version' => 4,

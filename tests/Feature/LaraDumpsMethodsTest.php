@@ -324,29 +324,35 @@ describe('Colors trait with color_in_screen enabled', function () {
 // ── macosAutoLaunch ───────────────────────────────────────────────────────────
 
 describe('LaraDumps::macosAutoLaunch() with config enabled', function () {
-    it('sets beforeSend closure when macos_auto_launch is enabled on Darwin', function () {
-        // Set the config
-        $ref       = new ReflectionClass(Config::class);
-        $cache     = $ref->getProperty('cachedContent');
+    it('opens the app once per process and leaves the beforeSend of the user alone', function () {
+        $cache     = new ReflectionProperty(Config::class, 'cachedContent');
+        $launched  = new ReflectionProperty(LaraDumps::class, 'launched');
         $origCache = $cache->getValue(null);
+        $mine      = function (): void {
+        };
+        $app = new class () extends LaraDumps {
+            public static array $commands = [];
 
-        $cache->setValue(null, [
-            'app' => ['in_testing' => true],
-            'ui'  => ['auto_launch' => true],
-        ]);
+            protected static function runLauncher(string $command): void
+            {
+                self::$commands[] = $command;
+            }
+        };
 
-        LaraDumps::$beforeSend = null;
-        LaraDumps::macosAutoLaunch();
+        $cache->setValue(null, ['app' => ['in_testing' => true], 'ui' => ['auto_launch' => true]]);
+        $launched->setValue(null, false);
+        LaraDumps::beforeSend($mine);
+
+        $app::macosAutoLaunch();
+        $app::macosAutoLaunch();
+        $kept = LaraDumps::$beforeSend;
 
         $cache->setValue(null, $origCache);
+        $launched->setValue(null, false);
+        LaraDumps::beforeSend(null);
 
-        if (PHP_OS_FAMILY === 'Darwin') {
-            expect(LaraDumps::$beforeSend)->toBeInstanceOf(Closure::class);
-        } else {
-            expect(LaraDumps::$beforeSend)->toBeNull();
-        }
-
-        LaraDumps::$beforeSend = null;
+        expect($kept)->toBe($mine)
+            ->and($app::$commands)->toHaveCount(PHP_OS_FAMILY === 'Darwin' ? 1 : 0);
     });
 });
 

@@ -38,6 +38,8 @@ class LaraDumps
 
     public static ?\Closure $beforeSend = null;
 
+    private static bool $launched = false;
+
     private ?string $pendingVariableName = null;
 
     private array $passValues = [];
@@ -538,18 +540,26 @@ class LaraDumps
             return;
         }
 
-        static::$beforeSend = function (): void {
-            $script = '
-                tell application "System Events"
-                    if not (exists (processes whose bundle identifier is "com.laradumps.app")) then
-                        tell application "LaraDumps" to activate
-                        delay 1
-                    end if
-                end tell
-            ';
+        if (self::$launched) {
+            return;
+        }
 
-            $command = 'osascript -e ' . escapeshellarg($script);
-            shell_exec($command);
-        };
+        self::$launched = true;
+
+        $script = '
+            tell application "System Events"
+                if not (exists (processes whose bundle identifier is "com.laradumps.app")) then
+                    tell application "LaraDumps" to activate
+                    delay 1
+                end if
+            end tell
+        ';
+
+        static::runLauncher('osascript -e ' . escapeshellarg($script));
+    }
+
+    protected static function runLauncher(string $command): void
+    {
+        shell_exec($command);
     }
 }
