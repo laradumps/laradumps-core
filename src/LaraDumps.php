@@ -19,7 +19,7 @@ use LaraDumps\LaraDumpsCore\Payloads\{
     ValidJsonPayload,
     ValidateStringPayload
 };
-use LaraDumps\LaraDumpsCore\Support\Uuid;
+use LaraDumps\LaraDumpsCore\Support\{CodeSnippet, Uuid};
 use Spatie\Backtrace\{Backtrace, Frame};
 
 /** @api */
@@ -47,7 +47,9 @@ class LaraDumps
     /** The last dump, held until the chain ends so label/color/screen travel with it instead of as extra requests. */
     private ?Payload $pending = null;
 
-    private const array FOLDABLE = ['dump', 'json', 'dump_group'];
+    private const array FOLDABLE = ['dump', 'json', 'dump_group', 'model', 'trace'];
+
+    private const int TRACE_LIMIT = 200;
 
     public function __construct(
         private string $notificationId = '',
@@ -156,6 +158,25 @@ class LaraDumps
         if ($sender->handle($this->item($payload))) {
             Pause::wait($sender, $lock, $timeout);
         }
+
+        return $this;
+    }
+
+    /**
+     * Shows the calls that led to this line: under the dump it is chained to, or on a card of its own.
+     *
+     * @api
+     */
+    public function trace(): self
+    {
+        $calls = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, self::TRACE_LIMIT);
+
+        if (!$this->pending instanceof \LaraDumps\LaraDumpsCore\Payloads\Payload) {
+            $this->notificationId = Uuid::v4();
+            $this->send(new ItemPayload('trace', []));
+        }
+
+        $this->pending?->setCodeSnippet((new CodeSnippet(appOnly: true))->fromDebugBacktrace($calls));
 
         return $this;
     }
