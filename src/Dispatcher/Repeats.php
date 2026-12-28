@@ -8,7 +8,7 @@ use LaraDumps\LaraDumpsCore\Actions\Config;
 
 final class Repeats
 {
-    public const array TYPES = ['dump', 'json', 'table', 'model', 'log_application'];
+    public const array TYPES = ['dump', 'json', 'table', 'model', 'log_application', 'trace'];
 
     public static function enabled(): bool
     {
@@ -25,13 +25,14 @@ final class Repeats
         }
 
         $body = $item['body'] ?? null;
+        $path = $type === 'log_application' ? null : $item['snippet'] ?? null;
 
         if ($type === 'log_application' && is_array($body)) {
             $exception = is_array($body['exception'] ?? null) ? $body['exception'] : [];
             $body      = [$body['level'] ?? null, $body['message'] ?? null, $exception['class'] ?? null, $exception['file'] ?? null, $exception['line'] ?? null];
         }
 
-        $json = json_encode([appBasePath(), $type, $item['src'] ?? null, $item['ui'] ?? null, $body], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        $json = json_encode([appBasePath(), $type, $item['src'] ?? null, $item['ui'] ?? null, $body, $path], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
         if (!is_string($json)) {
             return null;

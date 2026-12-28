@@ -14,7 +14,8 @@ class CodeSnippet
     public function __construct(
         ?int $linesAbove = null,
         ?int $linesBelow = null,
-        public ?int $traceLimit = null
+        public ?int $traceLimit = null,
+        private readonly bool $appOnly = false,
     ) {
         $above            = $linesAbove ?? Config::get('ui.code_snippet.above', 7);
         $below            = $linesBelow ?? Config::get('ui.code_snippet.below', 3);
@@ -84,7 +85,11 @@ class CodeSnippet
             'file'    => $traceFile,
             'route'   => $route,
             'line'    => $traceLine,
-            'snippet' => is_readable($traceFile) ? $this->fromFileAndLine($traceFile, $traceLine) : [$fallbackLine, 'File not found or not readable.'],
+            'snippet' => match (true) {
+                $this->appOnly && str_contains(str_replace('\\', '/', $traceFile), '/vendor/') => [],
+                is_readable($traceFile)                                                        => $this->fromFileAndLine($traceFile, $traceLine),
+                default                                                                        => [$fallbackLine, 'File not found or not readable.'],
+            },
         ];
     }
 
