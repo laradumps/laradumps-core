@@ -62,6 +62,15 @@ By opening this page in your browser, the desktop App will display the dump, and
 
 <br/>
 
+#### Copying a JSON string
+
+By default, `ds($json)` opens JSON objects and arrays in the app's JSON viewer. Chain `->json()` to show the original string as plain text, preserving whitespace, escapes and large numbers.
+
+```php
+$json = '{"query":{"match_all":{}}}';
+ds($json)->json(); // Same as ->json(prettyPrint: false)
+```
+
 ### Get Started
 
 #### Requirements
