@@ -74,7 +74,7 @@ class LaraDumps
         return function () use ($args, $variableName): array {
             if (is_string($args) && Support::isJson($args)) {
                 return [
-                    new JsonPayload($args),
+                    new JsonPayload($args, variableName: $variableName),
                     uniqid(),
                 ];
             }
@@ -369,6 +369,21 @@ class LaraDumps
     public function clear(): LaraDumps
     {
         $this->send(new ClearPayload());
+
+        return $this;
+    }
+
+    /**
+     * Show the pending JSON string as plain text instead of in the app's JSON viewer.
+     * Chain it before isJson() and contains(), which send the dump.
+     *
+     * @api
+     */
+    public function raw(): self
+    {
+        if ($this->pending instanceof JsonPayload) {
+            $this->pending->raw = true;
+        }
 
         return $this;
     }
