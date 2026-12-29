@@ -6,7 +6,7 @@ namespace LaraDumps\LaraDumpsCore\Payloads;
 
 class JsonPayload extends Payload
 {
-    public bool $prettyPrint = true;
+    public bool $raw = false;
 
     public function __construct(
         public string $string,
@@ -18,12 +18,12 @@ class JsonPayload extends Payload
 
     public function type(): string
     {
-        return $this->prettyPrint ? 'json' : 'dump';
+        return $this->raw ? 'dump' : 'json';
     }
 
     public function content(): array
     {
-        if (!$this->prettyPrint) {
+        if ($this->raw) {
             return (new DumpPayload($this->string, variableType: 'string', variableName: $this->variableName))->content();
         }
 

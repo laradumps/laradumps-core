@@ -17,7 +17,7 @@ afterEach(function () {
 it('sends the original JSON as a single string dump with the chained options', function () {
     $query = '{"id":9223372036854775808, "path":"\/search", "filters":{}}';
 
-    ds($query)->label('query')->json(prettyPrint: false)->toScreen('search');
+    ds($query)->label('query')->raw()->toScreen('search');
 
     expect($this->sent)->toHaveCount(1)
         ->and($this->sent[0]['type'])->toBe('dump')
@@ -29,25 +29,37 @@ it('sends the original JSON as a single string dump with the chained options', f
         ->and($this->sent[0]['ui'])->toMatchArray(['label' => 'query', 'screen' => 'search']);
 });
 
-it('keeps the entire JSON text when json is called without options', function () {
+it('keeps the entire JSON text when using raw()', function () {
     $query = '["' . str_repeat('a', 60000) . '"]';
 
-    expect(ds($query)->json()->pass())->toBe($query);
+    expect(ds($query)->raw()->pass())->toBe($query);
     expect($this->sent[0]['body']['dump'])->toBe($query);
 });
 
-it('keeps the JSON viewer by default or when requested', function () {
+it('keeps the JSON viewer by default', function () {
     ds('[]');
-    ds('{}')->json(prettyPrint: true);
+    ds('{}');
 
     expect(array_column($this->sent, 'type'))->toBe(['json', 'json'])
         ->and(array_column($this->sent, 'body'))->toBe([['string' => '[]'], ['string' => '{}']]);
 });
 
+it('only changes how JSON is displayed before validation sends the dump', function () {
+    ds('{}')->raw()->isJson();
+    ds('{}')->isJson()->raw();
+    ds('[]')->raw()->contains('[');
+    ds('[]')->contains('[')->raw();
+
+    expect(array_column($this->sent, 'type'))->toBe([
+        'dump', 'json_validate', 'json', 'json_validate',
+        'dump', 'validate', 'json', 'validate',
+    ]);
+});
+
 it('only affects the pending JSON string', function () {
-    ds()->json();
-    ds('plain text')->json();
-    ds('{}', '[]')->json();
+    ds()->raw();
+    ds('plain text')->raw();
+    ds('{}', '[]')->raw();
 
     expect(array_column($this->sent, 'type'))->toBe(['dump', 'json', 'dump'])
         ->and($this->sent[0]['body']['dump'])->toBe('plain text')

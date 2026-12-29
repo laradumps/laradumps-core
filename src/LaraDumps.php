@@ -374,14 +374,15 @@ class LaraDumps
     }
 
     /**
-     * Show the pending JSON string as plain text, or keep the app's JSON viewer.
+     * Show the pending JSON string as plain text instead of in the app's JSON viewer.
+     * Chain it before isJson() and contains(), which send the dump.
      *
      * @api
      */
-    public function json(bool $prettyPrint = false): self
+    public function raw(): self
     {
         if ($this->pending instanceof JsonPayload) {
-            $this->pending->prettyPrint = $prettyPrint;
+            $this->pending->raw = true;
         }
 
         return $this;
