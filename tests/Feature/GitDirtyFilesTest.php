@@ -15,7 +15,7 @@ it('lists the changed php files of the git repository it runs in, without delete
         file_put_contents("$dir/notes.txt", 'x');
         exec('git add gone.php && git -c user.name=t -c user.email=t@t commit -q -m gone && rm gone.php');
 
-        expect(GitDirtyFiles::run())->toBe([getcwd() . '/kept.php']);
+        expect(GitDirtyFiles::run())->toBe([realpath('kept.php')]);
     } finally {
         chdir($cwd);
         exec('rm -rf ' . escapeshellarg($dir));

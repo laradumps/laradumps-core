@@ -415,8 +415,11 @@ describe('Config::selfHeal()', function () {
         file_put_contents($dir . '/laradumps.yaml', Yaml::dump(['version' => 4, ...$yaml], 5));
         file_put_contents($dir . '/script.php', '<?php require ' . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true) . "; ds('x');");
 
+        $cwd = (string) getcwd();
+        chdir($dir);
+
         try {
-            exec('cd ' . escapeshellarg($dir) . ' && ' . escapeshellarg(PHP_BINARY) . ' script.php 2>&1', $output, $exit);
+            exec(escapeshellarg(PHP_BINARY) . ' script.php 2>&1', $output, $exit);
 
             $written = Yaml::parseFile($dir . '/laradumps.yaml');
 
@@ -426,6 +429,7 @@ describe('Config::selfHeal()', function () {
                 ->and($written['app']['port'])->toBe(1)
                 ->and($written['ui']['max_items'])->toBe(2500);
         } finally {
+            chdir($cwd);
             array_map(unlink(...), (array) glob($dir . '/*'));
             @rmdir($dir);
         }

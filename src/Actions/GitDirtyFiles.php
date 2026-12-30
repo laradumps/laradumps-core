@@ -72,6 +72,8 @@ final class GitDirtyFiles
             $fileName = stripcslashes(substr($fileName, 1, -1));
         }
 
-        return getcwd() . '/' . $fileName;
+        $path = realpath(getcwd() . '/' . $fileName);
+
+        return $path === false ? null : $path;
     }
 }
