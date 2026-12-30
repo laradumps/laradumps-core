@@ -60,12 +60,16 @@ final class GitDirtyFiles
             return null;
         }
 
-        if ($status === 'R') {
+        if (str_contains($status, 'R')) {
             $arrowPos = strpos($fileName, ' -> ');
 
             if ($arrowPos !== false) {
                 $fileName = substr($fileName, $arrowPos + 4);
             }
+        }
+
+        if (str_starts_with($fileName, '"')) {
+            $fileName = stripcslashes(substr($fileName, 1, -1));
         }
 
         return getcwd() . '/' . $fileName;

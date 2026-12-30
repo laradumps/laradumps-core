@@ -13,17 +13,20 @@ final class CheckFileScanner
     /**
      * @param  list<string>  $directories
      * @param  list<string>  $extensions
+     * @param  list<string>  $ignoredDirectories
      * @return list<\SplFileInfo>
      */
-    public static function findFiles(array $directories, array $extensions): array
+    public static function findFiles(array $directories, array $extensions, array $ignoredDirectories = []): array
     {
-        $files = [];
+        $files   = [];
+        $ignored = array_filter(array_map(realpath(...), $ignoredDirectories), is_string(...));
+        $roots   = array_merge(...array_map(self::resolveDirectory(...), $directories));
 
-        foreach (array_merge(...array_map(self::resolveDirectory(...), $directories)) as $directory) {
+        foreach (array_filter($roots, static fn (string $root): bool => !self::isInside($root, $ignored)) as $directory) {
             $tree = new \RecursiveCallbackFilterIterator(
                 new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
                 static fn (\SplFileInfo $entry): bool => !str_starts_with($entry->getFilename(), '.')
-                    && (!$entry->isDir() || !in_array($entry->getFilename(), self::IGNORED_DIRECTORIES, true)),
+                    && (!$entry->isDir() || !self::isSkipped($entry, $ignored)),
             );
 
             /** @var \SplFileInfo $file */
@@ -35,6 +38,26 @@ final class CheckFileScanner
         }
 
         return $files;
+    }
+
+    /** @param array<string> $ignored */
+    private static function isSkipped(\SplFileInfo $directory, array $ignored): bool
+    {
+        return in_array($directory->getFilename(), self::IGNORED_DIRECTORIES, true) || self::isInside($directory->getPathname(), $ignored);
+    }
+
+    /** @param array<string> $directories */
+    private static function isInside(string $path, array $directories): bool
+    {
+        $realPath = realpath($path) . DIRECTORY_SEPARATOR;
+
+        foreach ($directories as $directory) {
+            if (str_starts_with($realPath, $directory . DIRECTORY_SEPARATOR)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return list<string> */

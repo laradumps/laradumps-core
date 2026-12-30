@@ -10,7 +10,7 @@ use LaraDumps\LaraDumpsCore\Support\CheckCodeSnippet;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\ProgressBar;
-use Symfony\Component\Console\Input\{InputArgument, InputInterface};
+use Symfony\Component\Console\Input\{InputArgument, InputInterface, InputOption};
 use Symfony\Component\Console\Output\OutputInterface;
 
 use function Termwind\{render, renderUsing};
@@ -29,14 +29,14 @@ class CheckCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addOption('dirty', null, InputArgument::OPTIONAL, 'Search only files that are dirty in git')
-            ->addOption('dir', null, InputArgument::OPTIONAL, 'Directories that will be filtered separated by comma')
-            ->addOption('ignore', null, InputArgument::OPTIONAL, 'Directories to be ignored separated by comma')
-            ->addOption('text', null, InputArgument::OPTIONAL, 'Texts that will be searched separated by a comma')
-            ->addOption('extension', null, InputArgument::OPTIONAL, 'File extensions that will be searched separated by a comma')
-            ->addOption('ignore-files', null, InputArgument::OPTIONAL, 'Files that will be ignored separated by a comma')
+            ->addOption('dirty', null, InputOption::VALUE_OPTIONAL, 'Search only files that are dirty in git', false)
+            ->addOption('dir', null, InputOption::VALUE_REQUIRED, 'Directories that will be filtered separated by comma')
+            ->addOption('ignore', null, InputOption::VALUE_REQUIRED, 'Directories to be ignored separated by comma')
+            ->addOption('text', null, InputOption::VALUE_REQUIRED, 'Texts that will be searched separated by a comma')
+            ->addOption('extension', null, InputOption::VALUE_REQUIRED, 'File extensions that will be searched separated by a comma')
+            ->addOption('ignore-files', null, InputOption::VALUE_REQUIRED, 'Files that will be ignored separated by a comma')
             ->addArgument('stop-on-failure', InputArgument::OPTIONAL, 'Stop the search if a match is found')
-            ->addOption('exactly', null, InputArgument::OPTIONAL, 'Search for exact occurrences');
+            ->addOption('exactly', null, InputOption::VALUE_OPTIONAL, 'Search only for the words in --text', false);
     }
 
     /**
@@ -60,7 +60,7 @@ class CheckCommand extends Command
             return Command::FAILURE;
         }
 
-        if (boolval($input->getOption('exactly'))) {
+        if ($this->flag($input, 'exactly')) {
             if ($this->stringOption($input, 'text') === '') {
                 $output->writeln(' 👋️ <error>Whoops. Specify the --text option when using the --exactly option</error>');
                 $output->writeln('');
@@ -80,7 +80,7 @@ class CheckCommand extends Command
     {
         $dirtyFiles = [];
 
-        if (boolval($input->getOption('dirty'))) {
+        if ($this->flag($input, 'dirty')) {
             $dirtyFiles = GitDirtyFiles::run();
 
             if ($dirtyFiles === []) {
@@ -92,11 +92,11 @@ class CheckCommand extends Command
 
         $extOption      = $this->stringOption($input, 'extension');
         $extensions     = $extOption !== '' ? explode(',', $extOption) : ['php'];
-        $files          = CheckFileScanner::findFiles($this->prepareCsvPaths($input, 'dir'), $extensions);
+        $files          = CheckFileScanner::findFiles($this->prepareCsvPaths($input, 'dir'), $extensions, $this->prepareCsvPaths($input, 'ignore'));
         $totalCount     = $dirtyFiles !== [] ? count($dirtyFiles) : count($files);
         $progressBar    = new ProgressBar($output, $totalCount);
         $filesToIgnore  = $this->prepareCsvPaths($input, 'ignore-files');
-        $textToIgnore   = $this->prepareTextToIgnore($input);
+        $textToIgnore   = [$this->defaultTextToIgnore];
         $searchPatterns = $this->prepareTextToSearch($input);
         $stopOnFailure  = boolval($input->getArgument('stop-on-failure'));
 
@@ -161,6 +161,13 @@ class CheckCommand extends Command
         return Command::SUCCESS;
     }
 
+    private function flag(InputInterface $input, string $name): bool
+    {
+        $value = $input->getOption($name);
+
+        return $value === null || boolval($value);
+    }
+
     private function stringOption(InputInterface $input, string $name): string
     {
         $val = $input->getOption($name);
@@ -218,22 +225,6 @@ class CheckCommand extends Command
         }
 
         return $textToSearch;
-    }
-
-    /** @return list<string> */
-    private function prepareTextToIgnore(InputInterface $input): array
-    {
-        $array        = [];
-        $values       = explode(',', $this->stringOption($input, 'ignore'));
-        $mergedValues = array_unique(array_merge(explode(',', $this->defaultTextToIgnore), $values));
-
-        foreach ($mergedValues as $search) {
-            if ($search !== '') {
-                $array[] = $search;
-            }
-        }
-
-        return $array;
     }
 
     private function displayCodeBlock(OutputInterface $output, int $iterator, CheckCodeSnippet $snippet): void

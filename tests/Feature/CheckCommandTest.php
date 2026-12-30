@@ -2,6 +2,8 @@
 
 use LaraDumps\LaraDumpsCore\Commands\{CheckCommand, CheckFileScanner};
 use Symfony\Component\Console\Application;
+use Symfony\Component\Console\Input\StringInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Tester\CommandTester;
 
 function startCommandApplication(array $arguments): CommandTester
@@ -197,3 +199,86 @@ it('asks for a folder when "dir" has only separators', function () {
     expect(stripAnsiColors($commandTester->getDisplay()))->toContain('Whoops. Specify the folders')
         ->and($commandTester->getStatusCode())->toBe(1);
 });
+
+/**
+ * @param  array<string, string>  $files
+ * @return array{int, string}
+ */
+function checkInProject(array $files, string $options, ?Closure $prepare = null): array
+{
+    $cwd  = (string) getcwd();
+    $root = sys_get_temp_dir() . '/laradumps-check-' . uniqid();
+
+    foreach ($files as $path => $contents) {
+        $folder = dirname("{$root}/{$path}");
+        is_dir($folder) || mkdir($folder, recursive: true);
+        file_put_contents("{$root}/{$path}", $contents);
+    }
+
+    chdir($root);
+
+    try {
+        if ($prepare instanceof Closure) {
+            $prepare();
+        }
+
+        $input  = new StringInput($options);
+        $output = new BufferedOutput();
+        $code   = (new CheckCommand())->run($input, $output);
+
+        return [$code, stripAnsiColors($output->fetch())];
+    } finally {
+        chdir($cwd);
+        exec('rm -rf ' . escapeshellarg($root));
+    }
+}
+
+it('skips the directories in "--ignore", never lines that contain their name', function (string $ignore, array $found) {
+    $call = "<?php\nds('Legacy app/Legacy');\n";
+
+    [$code, $output] = checkInProject([
+        'app/Kept.php'             => $call,
+        'app/LegacyApi/Near.php'   => $call,
+        'app/Legacy/Old.php'       => $call,
+        'app/Legacy/Deep/Down.php' => $call,
+    ], "--dir=app,app/Legacy --ignore='{$ignore}'");
+
+    foreach (['Kept.php', 'Near.php', 'Old.php', 'Down.php'] as $file) {
+        in_array($file, $found, true)
+            ? expect($output)->toContain($file . ':')
+            : expect($output)->not->toContain($file . ':');
+    }
+
+    expect($code)->toBe(1);
+})->with([
+    'a directory'         => ['app/Legacy', ['Kept.php', 'Near.php']],
+    'a trailing slash'    => ['app/Legacy/', ['Kept.php', 'Near.php']],
+    'a list'              => ['app/Legacy, app/LegacyApi', ['Kept.php']],
+    'a missing directory' => ['Legacy', ['Kept.php', 'Near.php', 'Old.php', 'Down.php']],
+    'an empty value'      => ['', ['Kept.php', 'Near.php', 'Old.php', 'Down.php']],
+]);
+
+it('takes "--exactly" with or without a value', function (string $flag) {
+    [$code, $output] = checkInProject(['app/A.php' => "<?php\nds(1);\ndd(2);\n"], "--dir=app --text=dd {$flag}");
+
+    expect($code)->toBe(1)->and($output)->toContain('A.php:3', 'Found 1 error / 1 file');
+})->with(['--exactly', '--exactly=1']);
+
+it('searches only the files changed in git with "--dirty"', function (string $flag, int $errors) {
+    $git   = 'git -c user.name=t -c user.email=t@t ';
+    $files = ['app/Clean.php' => "<?php\nds(1);\n", 'app/Before.php' => "<?php\n" . str_repeat("// same\n", 20)];
+
+    [$code, $output] = checkInProject($files, "--dir=app {$flag}", function () use ($git): void {
+        exec("git init -q && git add . && {$git} commit -q -m init && git mv app/Before.php app/After.php");
+        file_put_contents('app/After.php', "ds(2);\n", FILE_APPEND);
+        file_put_contents('app/with space.php', "<?php\nds(3);\n");
+        file_put_contents('app/ação.php', "<?php\nds(4);\n");
+    });
+
+    expect($code)->toBe(1)->and($output)->toContain("Found {$errors} errors", 'After.php:', 'with space.php:', 'ação.php:');
+})->with([
+    'flag'       => ['--dirty', 3],
+    'with value' => ['--dirty=1', 3],
+    'off'        => ['--dirty=0', 4],
+    'absent'     => ['', 4],
+]);
