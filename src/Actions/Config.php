@@ -218,24 +218,35 @@ class Config
         }
 
         try {
-            return self::sync();
+            return self::complete();
         } catch (\Throwable) {
             return false;
         }
     }
 
+    public static function complete(?array $defaults = null): bool
+    {
+        $current = self::loadConfig();
+
+        return self::saveIfChanged(ConfigStoreHelper::reconcile($defaults ?? self::defaults(), $current, prune: false), $current);
+    }
+
+    /** @api */
     public static function sync(?array $defaults = null): bool
     {
-        $defaults ??= self::defaults();
-
         $current    = self::loadConfig();
-        $reconciled = ConfigStoreHelper::keepLensPlugins(ConfigStoreHelper::reconcile($defaults, $current), $current);
+        $reconciled = ConfigStoreHelper::reconcile($defaults ?? self::defaults(), $current);
 
-        if ($reconciled === $current && !self::$legacyOnDisk) {
+        return self::saveIfChanged(ConfigStoreHelper::keepLensPlugins($reconciled, $current), $current);
+    }
+
+    private static function saveIfChanged(array $content, array $current): bool
+    {
+        if ($content === $current && !self::$legacyOnDisk) {
             return false;
         }
 
-        self::saveConfig($reconciled);
+        self::saveConfig($content);
 
         return true;
     }

@@ -136,19 +136,14 @@ final class ConfigStoreHelper
      * @param  array<mixed>  $current
      * @return array<mixed>
      */
-    public static function reconcile(array $defaults, array $current): array
+    public static function reconcile(array $defaults, array $current, bool $prune = true): array
     {
-        $result = [];
+        $current += $defaults;
+        $result = $prune ? [] : $current;
 
         foreach ($defaults as $key => $defaultValue) {
-            if (!array_key_exists($key, $current)) {
-                $result[$key] = $defaultValue;
-
-                continue;
-            }
-
             $result[$key] = (is_array($defaultValue) && !array_is_list($defaultValue) && is_array($current[$key]))
-                ? self::reconcile($defaultValue, $current[$key])
+                ? self::reconcile($defaultValue, $current[$key], $prune)
                 : $current[$key];
         }
 

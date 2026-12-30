@@ -338,6 +338,33 @@ describe('Config::sync()', function () {
     });
 });
 
+describe('Config::complete()', function () {
+    it('adds the missing keys and removes nothing', function () {
+        $defaults = ['app' => ['in_testing' => false, 'port' => 9191], 'ui' => ['sleep' => 0], 'lens' => ['hosts' => []]];
+        $current  = ['version' => 4, 'lens' => ['store_mb' => 50, 'hosts' => ['shop.local']], 'app' => ['in_testing' => true], 'extra' => null];
+
+        withTempConfig($current, function ($file) use ($defaults) {
+            expect(Config::complete($defaults))->toBeTrue()
+                ->and(Yaml::parseFile($file))->toBe([
+                    'version' => 4,
+                    'lens'    => ['store_mb' => 50, 'hosts' => ['shop.local']],
+                    'app'     => ['in_testing' => true, 'port' => 9191],
+                    'extra'   => null,
+                    'ui'      => ['sleep' => 0],
+                ]);
+        });
+    });
+
+    it('does not rewrite a file that only has extra keys', function () {
+        withTempConfig(['version' => 4, 'app' => ['in_testing' => true], 'lens' => ['enabled' => false]], function ($file) {
+            $before = file_get_contents($file);
+
+            expect(Config::complete(['version' => 4, 'app' => ['in_testing' => false]]))->toBeFalse()
+                ->and(file_get_contents($file))->toBe($before);
+        });
+    });
+});
+
 describe('Config::defaults()', function () {
     it('loads the core base schema from the shipped yaml', function () {
         $defaults = Config::defaults();
@@ -375,6 +402,33 @@ describe('Config::defaults()', function () {
 describe('Config::selfHeal()', function () {
     it('is a no-op while running under a test runner', function () {
         expect(Config::selfHeal())->toBeFalse();
+    });
+
+    it('keeps what the first ds() of a plain PHP script does not know', function () {
+        $dir  = sys_get_temp_dir() . '/ld_heal_' . uniqid();
+        $yaml = [
+            'app'  => ['host' => '127.0.0.1', 'port' => 1, 'fallback_host' => '', 'observers' => ['queries' => true]],
+            'lens' => ['enabled' => false, 'store_mb' => 50, 'observers' => ['gate' => true]],
+        ];
+        mkdir($dir);
+        file_put_contents($dir . '/composer.json', '{}');
+        file_put_contents($dir . '/laradumps.yaml', Yaml::dump(['version' => 4, ...$yaml], 5));
+        file_put_contents($dir . '/script.php', '<?php require ' . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', true) . "; ds('x');");
+
+        try {
+            exec('cd ' . escapeshellarg($dir) . ' && ' . escapeshellarg(PHP_BINARY) . ' script.php 2>&1', $output, $exit);
+
+            $written = Yaml::parseFile($dir . '/laradumps.yaml');
+
+            expect($exit)->toBe(0, implode(PHP_EOL, $output))
+                ->and($written['lens'])->toBe($yaml['lens'])
+                ->and($written['app']['observers'])->toBe(['queries' => true])
+                ->and($written['app']['port'])->toBe(1)
+                ->and($written['ui']['max_items'])->toBe(2500);
+        } finally {
+            array_map(unlink(...), (array) glob($dir . '/*'));
+            @rmdir($dir);
+        }
     });
 });
 
