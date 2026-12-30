@@ -144,6 +144,12 @@ class LaraDumps
         $this->flush();
         Buffer::flush();
 
+        $sender = $this->pauseSender();
+
+        if (!$sender instanceof Curl) {
+            return $this;
+        }
+
         LaraDumps::macosAutoLaunch();
 
         $timeout = Pause::timeout($timeout);
@@ -152,8 +158,6 @@ class LaraDumps
 
         $this->attachFrame($payload);
         $payload->setNotificationId($this->notificationId);
-
-        $sender = $this->pauseSender();
 
         if ($sender->handle($this->item($payload))) {
             Pause::wait($sender, $lock, $timeout);
@@ -181,10 +185,10 @@ class LaraDumps
         return $this;
     }
 
-    /** The local app; overridden in tests. */
-    protected function pauseSender(): Curl
+    /** The local app, or null in tests; overridden by the tests of pause() itself. */
+    protected function pauseSender(): ?Curl
     {
-        return Curl::make();
+        return runningInTest() ? null : Curl::make();
     }
 
     /** Sends the held dump. Runs when the chain ends (destructor), before the next send, and before die(). */

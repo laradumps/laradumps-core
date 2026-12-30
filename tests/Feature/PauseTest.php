@@ -145,3 +145,16 @@ it('treats a closed app as no answer', function () {
 
     expect($curl->lockOn('127.0.0.1:1/v5/locks/0b8f1c2e-3d4a-4b5c-8d6e-7f8091a2b3c4'))->toBeNull();
 });
+
+it('never pauses in tests, also when app.in_testing sends the dumps', function () {
+    $ld = new class () extends LaraDumps {
+        public function sender(): ?Curl
+        {
+            return $this->pauseSender();
+        }
+    };
+
+    expect($ld->sender())->toBeNull()
+        ->and($ld->pause())->toBe($ld)
+        ->and($this->slept)->toBe(0);
+});
