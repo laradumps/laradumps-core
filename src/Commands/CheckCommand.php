@@ -78,10 +78,19 @@ class CheckCommand extends Command
 
     private function runScan(InputInterface $input, OutputInterface $output, float $startTime): int
     {
+        $extOption  = $this->stringOption($input, 'extension');
+        $extensions = $extOption !== '' ? array_map(trim(...), explode(',', $extOption)) : ['php'];
         $dirtyFiles = [];
 
         if ($this->flag($input, 'dirty')) {
-            $dirtyFiles = GitDirtyFiles::run();
+            $dirtyFiles = GitDirtyFiles::run($extensions);
+
+            if ($dirtyFiles === null) {
+                $output->writeln(' 👋️ <error>Whoops. Git could not list the changed files. --dirty needs a git repository</error>');
+                $output->writeln('');
+
+                return Command::FAILURE;
+            }
 
             if ($dirtyFiles === []) {
                 $this->displaySuccess($output, '0');
@@ -90,8 +99,6 @@ class CheckCommand extends Command
             }
         }
 
-        $extOption      = $this->stringOption($input, 'extension');
-        $extensions     = $extOption !== '' ? explode(',', $extOption) : ['php'];
         $files          = CheckFileScanner::findFiles($this->prepareCsvPaths($input, 'dir'), $extensions, $this->prepareCsvPaths($input, 'ignore'));
         $totalCount     = $dirtyFiles !== [] ? count($dirtyFiles) : count($files);
         $progressBar    = new ProgressBar($output, $totalCount);

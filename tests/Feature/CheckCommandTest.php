@@ -282,3 +282,33 @@ it('searches only the files changed in git with "--dirty"', function (string $fl
     'off'        => ['--dirty=0', 4],
     'absent'     => ['', 4],
 ]);
+
+it('fails with "--dirty" when git cannot list the changed files', function () {
+    [$code, $output] = checkInProject(['app/A.php' => "<?php\nds(1);\n"], '--dir=app --dirty');
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('--dirty needs a git repository')
+        ->not->toContain('SUCCESS');
+});
+
+it('passes with "--dirty" when the repository has no changes', function () {
+    [$code, $output] = checkInProject(['app/A.php' => "<?php\nds(1);\n"], '--dir=app --dirty', function (): void {
+        exec('git init -q && git add . && git -c user.name=t -c user.email=t@t commit -q -m init');
+    });
+
+    expect($code)->toBe(0)->and($output)->toContain('SUCCESS');
+});
+
+it('searches the "--extension" files with "--dirty" too', function (string $extension, array $found) {
+    $files = ['app/new/a.js' => "ds(1)\n", 'app/new/b.blade.php' => "{{ ds(2) }}\n", 'app/new/C.php' => "<?php\nds(3);\n"];
+
+    [$code, $output] = checkInProject($files, "--dir=app --dirty --extension='{$extension}'", function (): void {
+        exec('git init -q');
+    });
+
+    expect($code)->toBe(1)->and($output)->toContain('/ ' . count($found) . ' file', ...$found);
+})->with([
+    'another one' => ['js', ['a.js:1']],
+    'compound'    => ['blade.php', ['b.blade.php:1']],
+    'with spaces' => ['php, js', ['a.js:1', 'b.blade.php:1', 'C.php:2']],
+]);

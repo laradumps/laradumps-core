@@ -9,21 +9,25 @@ final class GitDirtyFiles
      * Code snippet taken from laravel/pint
      * url: https://github.com/laravel/pint/pull/130
      */
-    /** @return list<string> */
-    public static function run(): array
+    /**
+     * @param  list<string>  $extensions
+     * @return list<string>|null
+     */
+    public static function run(array $extensions): ?array
     {
         $null    = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
-        $process = @proc_open(['git', 'status', '--short', '--', '*.php'], [1 => ['pipe', 'w'], 2 => ['file', $null, 'w']], $pipes);
+        $filters = array_map(static fn (string $extension): string => '*.' . $extension, $extensions);
+        $process = @proc_open(['git', 'status', '--short', '--', ...$filters], [1 => ['pipe', 'w'], 2 => ['file', $null, 'w']], $pipes);
 
         if (!is_resource($process)) {
-            return [];
+            return null;
         }
 
         $output = (string) stream_get_contents($pipes[1]);
         fclose($pipes[1]);
 
         if (proc_close($process) !== 0) {
-            return [];
+            return null;
         }
 
         $lines = preg_split('/\R+/', $output, -1, PREG_SPLIT_NO_EMPTY);

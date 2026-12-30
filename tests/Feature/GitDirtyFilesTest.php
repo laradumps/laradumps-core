@@ -15,21 +15,21 @@ it('lists the changed php files of the git repository it runs in, without delete
         file_put_contents("$dir/notes.txt", 'x');
         exec('git add gone.php && git -c user.name=t -c user.email=t@t commit -q -m gone && rm gone.php');
 
-        expect(GitDirtyFiles::run())->toBe([realpath('kept.php')]);
+        expect(GitDirtyFiles::run(['php']))->toBe([realpath('kept.php')]);
     } finally {
         chdir($cwd);
         exec('rm -rf ' . escapeshellarg($dir));
     }
 });
 
-it('returns nothing outside a git repository', function () {
+it('returns null outside a git repository', function () {
     $cwd = getcwd();
     $dir = sys_get_temp_dir() . '/laradumps_nogit_' . uniqid();
     mkdir($dir);
     chdir($dir);
 
     try {
-        expect(GitDirtyFiles::run())->toBe([]);
+        expect(GitDirtyFiles::run(['php']))->toBeNull();
     } finally {
         chdir($cwd);
         rmdir($dir);
