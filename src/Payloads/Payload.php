@@ -3,8 +3,7 @@
 namespace LaraDumps\LaraDumpsCore\Payloads;
 
 use LaraDumps\LaraDumpsCore\Actions\Config;
-use LaraDumps\LaraDumpsCore\Support\Uuid;
-use Spatie\Backtrace\Frame;
+use LaraDumps\LaraDumpsCore\Support\{Frame, Uuid};
 
 /**
  * One v5 item (the app reads it in src/shared/contract.ts). A payload names its type and
@@ -61,17 +60,16 @@ abstract class Payload
             return;
         }
 
-        $file   = $frame['file'] ?? null;
-        $line   = $frame['line'] ?? null;
-        $method = $frame['function'] ?? null;
-        $class  = $frame['class'] ?? null;
+        $file     = $frame['file'] ?? null;
+        $line     = $frame['line'] ?? null;
+        $function = $frame['function'] ?? null;
+        $class    = $frame['class'] ?? null;
 
         $this->frame = new Frame(
             file: is_string($file) ? $file : '',
-            lineNumber: is_int($line) ? $line : 0,
-            arguments: null,
-            method: is_string($method) ? $method : null,
+            line: is_int($line) ? $line : 0,
             class: is_string($class) ? $class : null,
+            function: is_string($function) ? $function : null,
         );
     }
 
@@ -106,8 +104,8 @@ abstract class Payload
             'body'  => $this->content(),
         ];
 
-        if ($this->frame instanceof \Spatie\Backtrace\Frame) {
-            $item['src'] = ['file' => str_replace(appBasePath() . DIRECTORY_SEPARATOR, '', $this->frame->file), 'line' => $this->frame->lineNumber];
+        if ($this->frame instanceof Frame) {
+            $item['src'] = ['file' => str_replace(appBasePath() . DIRECTORY_SEPARATOR, '', $this->frame->file), 'line' => $this->frame->line];
         }
 
         $ui = $this->ui();

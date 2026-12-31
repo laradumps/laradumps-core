@@ -23,7 +23,7 @@ function recordingDumps(array &$sent): LaraDumps
 it('sends a chained dump once, with its label, color and screen folded in', function () {
     $sent = [];
 
-    recordingDumps($sent)->write(['a' => 1])->label('cart')->color('red')->toScreen('orders');
+    recordingDumps($sent)->write(['a' => 1])->label('cart')->color('red')->toScreen('orders')->origin('app/Cart.php', 7);
 
     expect($sent)->toHaveCount(1);
 
@@ -31,7 +31,7 @@ it('sends a chained dump once, with its label, color and screen folded in', func
 
     expect($item['type'])->toBe('dump')
         ->and($item['ui'])->toBe(['screen' => 'orders', 'label' => 'cart', 'color' => 'red'])
-        ->and($item['src']['line'])->toBeInt()
+        ->and($item['src'])->toBe(['file' => 'app/Cart.php', 'line' => 7])
         ->and($item['at'])->toBeInt();
 });
 
@@ -41,7 +41,7 @@ it('points a held dump at the file and line it is given', function () {
     recordingDumps($sent)->write(['a' => 1])->label('probe')->origin(appBasePath() . DIRECTORY_SEPARATOR . 'app/Http/Controllers/OrderController.php', 21)->write('next');
 
     expect($sent[0]['src'])->toBe(['file' => 'app/Http/Controllers/OrderController.php', 'line' => 21])
-        ->and($sent[1]['src']['file'])->not->toBe('app/Http/Controllers/OrderController.php');
+        ->and($sent[1]['src']['file'] ?? null)->not->toBe('app/Http/Controllers/OrderController.php');
 });
 
 it('sends the held dump before the next one, so order is kept', function () {

@@ -19,8 +19,7 @@ use LaraDumps\LaraDumpsCore\Payloads\{
     ValidJsonPayload,
     ValidateStringPayload
 };
-use LaraDumps\LaraDumpsCore\Support\{CodeSnippet, Uuid};
-use Spatie\Backtrace\{Backtrace, Frame};
+use LaraDumps\LaraDumpsCore\Support\{CodeSnippet, Frame, Uuid};
 
 /** @api */
 class LaraDumps
@@ -123,9 +122,7 @@ class LaraDumps
 
     private function attachFrame(Payload $payload): void
     {
-        $backtrace = Backtrace::create();
-        $backtrace = $backtrace->applicationPath(appBasePath());
-        $frame     = $this->parseFrame($backtrace);
+        $frame = $this->parseFrame(Frame::ofApp(appBasePath()));
 
         if ($frame instanceof Frame) {
             $payload->setFrame($frame);
@@ -469,14 +466,15 @@ class LaraDumps
         return $this;
     }
 
-    public function parseFrame(Backtrace $backtrace): Frame|array
+    /** @param list<Frame> $frames */
+    public function parseFrame(array $frames): Frame|array
     {
         $ownSources = array_values(array_unique([
             str_replace('\\', '/', __DIR__) . '/',
             str_replace('\\', '/', dirname((string) (new \ReflectionClass(static::class))->getFileName())) . '/',
         ]));
 
-        foreach ($backtrace->frames() as $frame) {
+        foreach ($frames as $frame) {
             if ($this->isApplicationFrame($frame, $ownSources)) {
                 return $frame;
             }
@@ -488,10 +486,6 @@ class LaraDumps
     /** @param list<string> $ownSources */
     private function isApplicationFrame(Frame $frame, array $ownSources): bool
     {
-        if (!$frame->applicationFrame) {
-            return false;
-        }
-
         $normalizedPath = str_replace('\\', '/', $frame->file);
 
         foreach ($ownSources as $source) {
