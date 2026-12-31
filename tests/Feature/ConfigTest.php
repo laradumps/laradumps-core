@@ -1,6 +1,6 @@
 <?php
 
-use LaraDumps\LaraDumpsCore\Actions\Config;
+use LaraDumps\LaraDumpsCore\Actions\{Config, Envelope};
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
 
@@ -62,6 +62,27 @@ describe('Config::get()', function () {
             }
         });
     });
+
+    it('takes the project path from the environment, so a committed yaml can leave it empty', function (?string $yamlPath) {
+        withTempConfig([
+            'app'     => ['in_testing' => true],
+            'project' => ['path' => $yamlPath],
+        ], function () use ($yamlPath) {
+            putenv('LARADUMPS_PROJECT_PATH=/Users/ana/shop/');
+
+            try {
+                expect(Envelope::project()['path'])->toBe('/Users/ana/shop/');
+
+                putenv('LARADUMPS_PROJECT_PATH=');
+                expect(Envelope::project()['path'] ?? null)->toBe($yamlPath);
+            } finally {
+                putenv('LARADUMPS_PROJECT_PATH');
+            }
+        });
+    })->with([
+        'empty in the yaml'  => [null],
+        'filled in the yaml' => ['/Users/taylor/shop/'],
+    ]);
 
     it('picks up edits to the file in long-lived processes, at most once a second', function () {
         withTempConfig(['app' => ['in_testing' => true, 'observers' => ['dump' => true]]], function ($file) {

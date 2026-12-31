@@ -26,6 +26,7 @@ final class ConfigEnvironment
     public static function envOverride(string $key): mixed
     {
         $name = match ($key) {
+            'project.path' => 'LARADUMPS_PROJECT_PATH',
             'lens.enabled' => 'LARADUMPS_LENS',
             default        => null,
         };
@@ -36,7 +37,7 @@ final class ConfigEnvironment
             return null;
         }
 
-        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+        return $key === 'lens.enabled' ? filter_var($value, FILTER_VALIDATE_BOOLEAN) : $value;
     }
 
     private static function readEnv(string $name): ?string
